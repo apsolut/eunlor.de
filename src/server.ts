@@ -1,0 +1,147 @@
+import Fastify from 'fastify';
+import websocket from '@fastify/websocket';
+import type { WebSocket } from 'ws';
+import { join } from 'node:path';
+import { buildStreamTwiml, publicUrlToWs } from './telephony/twilio.js';
+import { MediaStreamHandler } from './telephony/media-stream.js';
+import type { SttProvider, TranscriptEvent } from './stt/types.js';
+import type { TranscriptSink } from './transcript/sink.js';
+
+export interface ServerOptions {
+  host?: string;
+  port?: number;
+  publicBaseUrl?: string;
+  runsDir?: string;
+  sttProvider: SttProvider;
+}
+
+export interface VoiceGuardServer {
+  url: string;
+  port: number;
+  host: string;
+  mediaHandler: MediaStreamHandler;
+  close: () => Promise<void>;
+  onTranscript: (cb: (ev: TranscriptEvent) => void) => () => void;
+}
+
+/**
+ * Fastify server:
+ *  - POST/GET /twiml → TwiML with <Connect><Stream>
+ *  - WS /media-stream → Twilio Media Streams
+ *  - GET /transcripts (SSE) → live transcript fan-out
+ *  - WS /live → same events over WebSocket
+ *  - GET /health
+ */
+export async function startServer(opts: ServerOptions): Promise<VoiceGuardServer> {
+  const host = opts.host ?? process.env.HOST ?? '0.0.0.0';
+  const port = opts.port ?? Number(process.env.PORT ?? 8080);
+  const runsDir = opts.runsDir ?? join(process.cwd(), 'runs');
+
+  const app = Fastify({ logger: false });
+  await app.register(websocket);
+
+  const transcriptListeners = new Set<(ev: TranscriptEvent) => void>();
+  const liveSockets = new Set<WebSocket>();
+
+  const mediaHandler = new MediaStreamHandler({
+    runsDir,
+    sttProvider: opts.sttProvider,
+  });
+
+  const originalAttach = mediaHandler.attach.bind(mediaHandler);
+  mediaHandler.attach = (ws: WebSocket, queryCallId?: string) => {
+    originalAttach(ws, queryCallId);
+    const tryWire = () => {
+      const session = mediaHandler.getSession(ws);
+      if (!session) {
+        setTimeout(tryWire, 10);
+        return;
+      }
+      wireSink(session.sink);
+    };
+    tryWire();
+  };
+
+  function wireSink(sink: TranscriptSink): void {
+    sink.on('transcript', (ev: TranscriptEvent) => {
+      for (const cb of transcriptListeners) cb(ev);
+      const payload = JSON.stringify(ev);
+      for (const sock of liveSockets) {
+        if (sock.readyState === sock.OPEN) sock.send(payload);
+      }
+    });
+  }
+
+  app.get('/health', async () => ({ ok: true, stt: opts.sttProvider.name }));
+
+  // publicBaseUrl may depend on bound port; resolve lazily per request
+  const resolvePublicBase = (): string => {
+    const bound = Number((app.server.address() as { port?: number } | null)?.port ?? port);
+    return (opts.publicBaseUrl ?? process.env.PUBLIC_BASE_URL ?? `http://127.0.0.1:${bound}`).replace(
+      /\/$/,
+      '',
+    );
+  };
+
+  app.all('/twiml', async (req, reply) => {
+    const q = req.query as Record<string, string>;
+    const body = (req.body ?? {}) as Record<string, string>;
+    const callId = q.callId || body.callId || `call_${Date.now()}`;
+    const wsUrl = publicUrlToWs(resolvePublicBase(), `/media-stream?callId=${encodeURIComponent(callId)}`);
+    reply.type('text/xml').send(buildStreamTwiml(wsUrl, callId));
+  });
+
+  app.post('/twilio/status', async (req, reply) => {
+    const body = req.body as Record<string, string>;
+    console.log('[twilio:status]', body.CallStatus ?? body.CallSid, body);
+    reply.send({ ok: true });
+  });
+
+  app.get('/media-stream', { websocket: true }, (socket, req) => {
+    const q = req.query as Record<string, string>;
+    mediaHandler.attach(socket, q.callId);
+  });
+
+  app.get('/live', { websocket: true }, (socket) => {
+    liveSockets.add(socket);
+    socket.on('close', () => liveSockets.delete(socket));
+  });
+
+  app.get('/transcripts', async (req, reply) => {
+    reply.hijack();
+    reply.raw.writeHead(200, {
+      'Content-Type': 'text/event-stream',
+      'Cache-Control': 'no-cache',
+      Connection: 'keep-alive',
+    });
+    reply.raw.write(': connected\n\n');
+
+    const onEv = (ev: TranscriptEvent) => {
+      reply.raw.write(`event: transcript\ndata: ${JSON.stringify(ev)}\n\n`);
+    };
+    transcriptListeners.add(onEv);
+    req.raw.on('close', () => {
+      transcriptListeners.delete(onEv);
+    });
+  });
+
+  await app.listen({ host, port });
+  const addr = app.server.address();
+  const boundPort = typeof addr === 'object' && addr ? addr.port : port;
+  const url = `http://${host === '0.0.0.0' ? '127.0.0.1' : host}:${boundPort}`;
+  console.log(`[server] listening on ${url} (stt=${opts.sttProvider.name})`);
+
+  return {
+    url,
+    port: boundPort,
+    host,
+    mediaHandler,
+    close: async () => {
+      await app.close();
+    },
+    onTranscript: (cb) => {
+      transcriptListeners.add(cb);
+      return () => transcriptListeners.delete(cb);
+    },
+  };
+}

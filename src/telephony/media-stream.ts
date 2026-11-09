@@ -1,0 +1,270 @@
+import type { WebSocket } from 'ws';
+import { MulawRecorder } from '../audio/recorder.js';
+import { LatencyTracker } from '../metrics/latency.js';
+import type { SttProvider, SttStream, TranscriptEvent } from '../stt/types.js';
+import { TranscriptSink } from '../transcript/sink.js';
+import { writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+
+export type MediaStreamEventType = 'connected' | 'start' | 'media' | 'mark' | 'stop';
+
+export interface TwilioMediaMessage {
+  event: MediaStreamEventType | string;
+  sequenceNumber?: string;
+  streamSid?: string;
+  start?: {
+    streamSid: string;
+    accountSid: string;
+    callSid: string;
+    tracks: string[];
+    customParameters?: Record<string, string>;
+    mediaFormat?: { encoding: string; sampleRate: number; channels: number };
+  };
+  media?: {
+    track: string;
+    chunk: string;
+    timestamp: string;
+    payload: string;
+  };
+  mark?: { name: string };
+  stop?: { accountSid: string; callSid: string };
+}
+
+export interface CallSession {
+  callId: string;
+  streamSid?: string;
+  callSid?: string;
+  callStartMs: number;
+  sink: TranscriptSink;
+  recorder: MulawRecorder;
+  latency: LatencyTracker;
+  stt: SttStream;
+  /** Outbound mulaw frames waiting to be sent back to Twilio (caller-persona TTS). */
+  outboundQueue: Buffer[];
+  ws: WebSocket;
+}
+
+export interface MediaStreamHandlerOptions {
+  runsDir: string;
+  sttProvider: SttProvider;
+  /** Resolve callId from custom params / query; default uses customParameters.callId or generated. */
+  resolveCallId?: (msg: TwilioMediaMessage, queryCallId?: string) => string;
+  onSessionEnd?: (session: CallSession) => void;
+}
+
+/**
+ * Handle one Twilio Media Streams WebSocket connection.
+ * Supports two-way audio: inbound media → STT/recorder; outboundQueue → media events back.
+ */
+export class MediaStreamHandler {
+  private sessions = new Map<WebSocket, CallSession>();
+
+  constructor(private readonly opts: MediaStreamHandlerOptions) {}
+
+  getSession(ws: WebSocket): CallSession | undefined {
+    return this.sessions.get(ws);
+  }
+
+  getSessions(): CallSession[] {
+    return [...this.sessions.values()];
+  }
+
+  attach(ws: WebSocket, queryCallId?: string): void {
+    ws.on('message', (raw) => {
+      void this.onMessage(ws, raw.toString(), queryCallId);
+    });
+    ws.on('close', () => {
+      void this.onClose(ws);
+    });
+    ws.on('error', (err) => {
+      console.error('[media-stream] ws error', err);
+    });
+  }
+
+  /** Queue µ-law audio to send toward the callee (future TTS persona). */
+  sendMulawToCall(ws: WebSocket, mulaw: Buffer): void {
+    const session = this.sessions.get(ws);
+    if (!session?.streamSid) {
+      session?.outboundQueue.push(mulaw);
+      return;
+    }
+    this.emitMedia(ws, session.streamSid, mulaw);
+  }
+
+  flushOutbound(session: CallSession): void {
+    if (!session.streamSid) return;
+    while (session.outboundQueue.length) {
+      const chunk = session.outboundQueue.shift()!;
+      this.emitMedia(session.ws, session.streamSid, chunk);
+    }
+  }
+
+  private emitMedia(ws: WebSocket, streamSid: string, mulaw: Buffer): void {
+    if (ws.readyState !== ws.OPEN) return;
+    const msg = {
+      event: 'media',
+      streamSid,
+      media: {
+        payload: mulaw.toString('base64'),
+      },
+    };
+    ws.send(JSON.stringify(msg));
+  }
+
+  private async onMessage(ws: WebSocket, raw: string, queryCallId?: string): Promise<void> {
+    let msg: TwilioMediaMessage;
+    try {
+      msg = JSON.parse(raw) as TwilioMediaMessage;
+    } catch {
+      console.warn('[media-stream] non-JSON frame ignored');
+      return;
+    }
+
+    switch (msg.event) {
+      case 'connected':
+        console.log('[media-stream] connected');
+        break;
+      case 'start':
+        this.onStart(ws, msg, queryCallId);
+        break;
+      case 'media':
+        this.onMedia(ws, msg);
+        break;
+      case 'mark':
+        console.log('[media-stream] mark', msg.mark?.name);
+        break;
+      case 'stop':
+        await this.onStop(ws, msg);
+        break;
+      default:
+        // ignore unknown
+        break;
+    }
+  }
+
+  private onStart(ws: WebSocket, msg: TwilioMediaMessage, queryCallId?: string): void {
+    const callId =
+      this.opts.resolveCallId?.(msg, queryCallId) ??
+      msg.start?.customParameters?.callId ??
+      queryCallId ??
+      msg.start?.callSid ??
+      `call_${Date.now()}`;
+
+    const callStartMs = Date.now();
+    const sink = new TranscriptSink({ callId, runsDir: this.opts.runsDir });
+    const recorder = new MulawRecorder(sink.getRunDir());
+    const latency = new LatencyTracker(callId);
+    const stt = this.opts.sttProvider.createStream({
+      callId,
+      callStartMs,
+      sampleRate: msg.start?.mediaFormat?.sampleRate ?? 8000,
+      encoding: 'mulaw',
+      speaker: 'bot',
+    });
+
+    stt.on('transcript', (ev: TranscriptEvent) => {
+      sink.push(ev);
+      if (ev.speaker === 'bot' || ev.speaker === 'unknown') {
+        const sample = latency.markBotTranscript(ev.t_ms);
+        if (sample) {
+          console.log(
+            `[latency] time-to-first-word=${sample.timeToFirstWordMs}ms (callId=${callId})`,
+          );
+          writeFileSync(
+            join(sink.getRunDir(), 'latency.json'),
+            JSON.stringify(sample, null, 2),
+          );
+        }
+      }
+      if (ev.speaker === 'caller' && ev.isFinal) {
+        latency.markCallerUtteranceEnd(ev.t_ms);
+      }
+    });
+
+    stt.on('utterance_end', ({ t_ms }) => {
+      // Treat STT utterance_end on bot channel as potential turn boundary marker
+      void t_ms;
+    });
+
+    stt.on('error', (err) => console.error('[stt]', err));
+
+    const session: CallSession = {
+      callId,
+      streamSid: msg.start?.streamSid ?? msg.streamSid,
+      callSid: msg.start?.callSid,
+      callStartMs,
+      sink,
+      recorder,
+      latency,
+      stt,
+      outboundQueue: [],
+      ws,
+    };
+    this.sessions.set(ws, session);
+    console.log(
+      `[media-stream] start callId=${callId} streamSid=${session.streamSid} callSid=${session.callSid}`,
+    );
+    this.flushOutbound(session);
+
+    // Seed a synthetic caller-utterance-end so latency scaffold can fire on first bot word in mock
+    latency.markCallerUtteranceEnd(0);
+  }
+
+  private onMedia(ws: WebSocket, msg: TwilioMediaMessage): void {
+    const session = this.sessions.get(ws);
+    if (!session || !msg.media?.payload) return;
+    session.recorder.appendMulaw(msg.media.payload);
+    session.stt.sendAudio(Buffer.from(msg.media.payload, 'base64'));
+  }
+
+  private async onStop(ws: WebSocket, _msg: TwilioMediaMessage): Promise<void> {
+    const session = this.sessions.get(ws);
+    if (!session) return;
+    console.log(`[media-stream] stop callId=${session.callId}`);
+    await this.finalize(session);
+    this.sessions.delete(ws);
+    this.opts.onSessionEnd?.(session);
+  }
+
+  private async onClose(ws: WebSocket): Promise<void> {
+    const session = this.sessions.get(ws);
+    if (!session) return;
+    await this.finalize(session);
+    this.sessions.delete(ws);
+    this.opts.onSessionEnd?.(session);
+  }
+
+  private async finalize(session: CallSession): Promise<void> {
+    try {
+      await session.stt.close();
+    } catch (err) {
+      console.error('[stt] close error', err);
+    }
+    try {
+      const wavPath = session.recorder.flushWav(8000);
+      console.log(`[media-stream] wrote ${wavPath} (${session.recorder.getTotalBytes()} mulaw bytes)`);
+    } catch (err) {
+      console.error('[recorder] flush error', err);
+    }
+    try {
+      await session.sink.close();
+    } catch (err) {
+      console.error('[sink] close error', err);
+    }
+    const meta = {
+      callId: session.callId,
+      streamSid: session.streamSid,
+      callSid: session.callSid,
+      callStartMs: session.callStartMs,
+      endedAt: new Date().toISOString(),
+      transcriptEvents: session.sink.events.length,
+      latency: session.latency.getSample(),
+    };
+    writeFileSync(join(session.sink.getRunDir(), 'meta.json'), JSON.stringify(meta, null, 2));
+  }
+
+  /** Parse a raw Twilio Media Streams JSON string (for unit tests). */
+  static parseMessage(raw: string): TwilioMediaMessage {
+    return JSON.parse(raw) as TwilioMediaMessage;
+  }
+}
