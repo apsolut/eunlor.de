@@ -5,6 +5,7 @@ import type { SttProvider, SttStream, TranscriptEvent } from '../stt/types.js';
 import { TranscriptSink } from '../transcript/sink.js';
 import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { StreamDropDetector, type DropDetection } from '../run/drop-detector.js';
 
 export type MediaStreamEventType = 'connected' | 'start' | 'media' | 'mark' | 'stop';
 
@@ -42,6 +43,10 @@ export interface CallSession {
   /** Outbound mulaw frames waiting to be sent back to Twilio (caller-persona TTS). */
   outboundQueue: Buffer[];
   ws: WebSocket;
+  dropDetector: StreamDropDetector;
+  drop?: DropDetection;
+  endedBy?: 'stop' | 'close';
+  privateDropTimer?: ReturnType<typeof setInterval>;
 }
 
 export interface MediaStreamHandlerOptions {
@@ -49,7 +54,10 @@ export interface MediaStreamHandlerOptions {
   sttProvider: SttProvider;
   /** Resolve callId from custom params / query; default uses customParameters.callId or generated. */
   resolveCallId?: (msg: TwilioMediaMessage, queryCallId?: string) => string;
+  onSessionStart?: (session: CallSession) => void;
   onSessionEnd?: (session: CallSession) => void;
+  /** Mid-call silence / dead-stream window. Default 8s. */
+  silenceMs?: number;
 }
 
 /**
@@ -199,12 +207,23 @@ export class MediaStreamHandler {
       stt,
       outboundQueue: [],
       ws,
+      dropDetector: new StreamDropDetector({
+        silenceMs: this.opts.silenceMs,
+        sampleRate: msg.start?.mediaFormat?.sampleRate ?? 8000,
+      }),
     };
+    session.dropDetector.start(0);
+    session.privateDropTimer = setInterval(() => {
+      const tMs = Date.now() - session.callStartMs;
+      const hit = session.dropDetector.poll(tMs);
+      if (hit) session.drop = hit;
+    }, 50);
     this.sessions.set(ws, session);
     console.log(
       `[media-stream] start callId=${callId} streamSid=${session.streamSid} callSid=${session.callSid}`,
     );
     this.flushOutbound(session);
+    this.opts.onSessionStart?.(session);
 
     // Seed a synthetic caller-utterance-end so latency scaffold can fire on first bot word in mock
     latency.markCallerUtteranceEnd(0);
@@ -214,13 +233,19 @@ export class MediaStreamHandler {
     const session = this.sessions.get(ws);
     if (!session || !msg.media?.payload) return;
     session.recorder.appendMulaw(msg.media.payload);
-    session.stt.sendAudio(Buffer.from(msg.media.payload, 'base64'));
+    const bytes = Buffer.from(msg.media.payload, 'base64');
+    session.stt.sendAudio(bytes);
+    const tMs = Number(msg.media.timestamp);
+    const at = Number.isFinite(tMs) ? tMs : Date.now() - session.callStartMs;
+    const hit = session.dropDetector.pushMulaw(bytes, at);
+    if (hit) session.drop = hit;
   }
 
   private async onStop(ws: WebSocket, _msg: TwilioMediaMessage): Promise<void> {
     const session = this.sessions.get(ws);
     if (!session) return;
     console.log(`[media-stream] stop callId=${session.callId}`);
+    session.endedBy = 'stop';
     await this.finalize(session);
     this.sessions.delete(ws);
     this.opts.onSessionEnd?.(session);
@@ -229,12 +254,23 @@ export class MediaStreamHandler {
   private async onClose(ws: WebSocket): Promise<void> {
     const session = this.sessions.get(ws);
     if (!session) return;
+    session.endedBy = 'close';
+    if (!session.drop) {
+      session.drop = {
+        reason: 'hangup',
+        dropAtMs: Date.now() - session.callStartMs,
+      };
+    }
     await this.finalize(session);
     this.sessions.delete(ws);
     this.opts.onSessionEnd?.(session);
   }
 
   private async finalize(session: CallSession): Promise<void> {
+    if (session.privateDropTimer) {
+      clearInterval(session.privateDropTimer);
+      session.privateDropTimer = undefined;
+    }
     try {
       await session.stt.close();
     } catch (err) {

@@ -13,6 +13,8 @@ export interface ServerOptions {
   publicBaseUrl?: string;
   runsDir?: string;
   sttProvider: SttProvider;
+  /** Mid-call silence / dead-stream window (ms). Default 8000. */
+  silenceMs?: number;
 }
 
 export interface EunlorServer {
@@ -46,6 +48,7 @@ export async function startServer(opts: ServerOptions): Promise<EunlorServer> {
   const mediaHandler = new MediaStreamHandler({
     runsDir,
     sttProvider: opts.sttProvider,
+    silenceMs: opts.silenceMs,
   });
 
   const originalAttach = mediaHandler.attach.bind(mediaHandler);

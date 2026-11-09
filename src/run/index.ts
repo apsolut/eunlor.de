@@ -31,3 +31,4 @@ export {
   summariseScenario,
   clampRuns,
 } from './scenario-runner.js';
+export { outcomeFromSession, type SessionJudge } from './from-session.js';

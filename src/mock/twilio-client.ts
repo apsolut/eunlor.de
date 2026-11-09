@@ -24,6 +24,23 @@ export interface MockTwilioClientOptions {
   frameIntervalMs?: number;
   /** How long to stream before sending stop (ms); 0 = entire file */
   maxDurationMs?: number;
+  /**
+   * After this many ms of audio, send µ-law silence instead of the fixture
+   * (for mid-call silence / drop tests).
+   */
+  silenceAfterMs?: number;
+  /**
+   * Close the socket after this many ms without a `stop` event
+   * (early hang-up / dropped call).
+   */
+  hangUpAfterMs?: number;
+  /**
+   * Stop sending frames after this many ms and leave the socket open
+   * (dead stream). The caller should use a short drop timeout.
+   */
+  deadAfterMs?: number;
+  /** Optional hook invoked on each tick, for tests that poll a drop detector. */
+  onTick?: (tMs: number) => void;
 }
 
 /**
@@ -71,22 +88,49 @@ export async function runMockTwilioClient(opts: MockTwilioClientOptions): Promis
   let offset = 0;
   const started = Date.now();
   const maxDuration = opts.maxDurationMs ?? 0;
+  let endReason: 'complete' | 'hangup' | 'dead' = 'complete';
 
   await new Promise<void>((resolve) => {
     const timer = setInterval(() => {
-      if (offset >= mulaw.length) {
-        clearInterval(timer);
-        resolve();
-        return;
-      }
       if (maxDuration > 0 && Date.now() - started >= maxDuration) {
         clearInterval(timer);
         resolve();
         return;
       }
-      const slice = mulaw.subarray(offset, offset + frameBytes);
-      offset += slice.length;
-      const payload = Buffer.from(slice).toString('base64');
+      if (opts.silenceAfterMs === undefined && offset >= mulaw.length) {
+        clearInterval(timer);
+        resolve();
+        return;
+      }
+      const elapsed = Date.now() - started;
+      if (opts.onTick) opts.onTick(elapsed);
+      if (opts.hangUpAfterMs !== undefined && elapsed >= opts.hangUpAfterMs) {
+        endReason = 'hangup';
+        clearInterval(timer);
+        ws.close();
+        resolve();
+        return;
+      }
+      if (opts.deadAfterMs !== undefined && elapsed >= opts.deadAfterMs) {
+        endReason = 'dead';
+        // Leave the socket open but stop sending.
+        clearInterval(timer);
+        resolve();
+        return;
+      }
+      let slice: Buffer;
+      if (opts.silenceAfterMs !== undefined && elapsed >= opts.silenceAfterMs) {
+        slice = Buffer.alloc(frameBytes, 0xff);
+      } else {
+        if (offset >= mulaw.length) {
+          clearInterval(timer);
+          resolve();
+          return;
+        }
+        slice = Buffer.from(mulaw.subarray(offset, offset + frameBytes));
+        offset += slice.length;
+      }
+      const payload = slice.toString('base64');
       ws.send(
         JSON.stringify({
           event: 'media',
@@ -105,19 +149,22 @@ export async function runMockTwilioClient(opts: MockTwilioClientOptions): Promis
     }, frameIntervalMs);
   });
 
-  ws.send(
-    JSON.stringify({
-      event: 'stop',
-      sequenceNumber: String(seq++),
-      streamSid,
-      stop: { accountSid: 'ACmock', callSid },
-    }),
-  );
-
-  // Give server a moment to finalize
-  await sleep(100);
-  ws.close();
-  await sleep(50);
+  if (endReason === 'complete') {
+    ws.send(
+      JSON.stringify({
+        event: 'stop',
+        sequenceNumber: String(seq++),
+        streamSid,
+        stop: { accountSid: 'ACmock', callSid },
+      }),
+    );
+    await sleep(100);
+    ws.close();
+    await sleep(50);
+  } else if (endReason === 'hangup') {
+    await sleep(100);
+  }
+  // dead: leave the socket open for the drop detector to poll
 
   return { framesSent, bytesSent };
 }
