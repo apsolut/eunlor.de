@@ -1,6 +1,8 @@
-# VoiceGuard
+# Eunlor
 
 Open-source **test-and-eval harness** for voice/chat AI agents.
+
+The name comes from Eunomia, the Greek goddess of good order and fair law, and is pronounced YOON-lor.
 
 Week 1 goal: place an outbound call to a target bot and stream a **live transcript**.
 
@@ -14,7 +16,8 @@ pnpm test
 pnpm build
 pnpm exec tsx src/cli/index.ts call --mock
 # or after build:
-node dist/cli/index.js call --mock
+eunlor call --mock
+# (or: node dist/cli/index.js call --mock)
 ```
 
 Artifacts land in `runs/<callId>/` (`transcript.jsonl`, `inbound.wav`, `meta.json`, optional `latency.json`).
@@ -68,7 +71,7 @@ src/
   transcript/    # console + JSONL + SSE/WS fan-out
   metrics/       # time-to-first-word scaffold
   mock/          # fake Twilio Media Streams client
-  cli/           # `voiceguard call|serve`
+  cli/           # `eunlor call|serve`
   server.ts      # Fastify HTTP + WS
 ```
 

@@ -9,7 +9,7 @@ import type { TranscriptEvent } from '../src/stt/types.js';
 
 describe('mock e2e', () => {
   it('server + mock Twilio client produces transcript + wav', async () => {
-    const runsDir = mkdtempSync(join(tmpdir(), 'vg-e2e-'));
+    const runsDir = mkdtempSync(join(tmpdir(), 'eunlor-e2e-'));
     const providers = createMockProviders();
     const server = await startServer({
       host: '127.0.0.1',

@@ -14,7 +14,7 @@
     </style>
   </defs>
   <rect width="1600" height="900" fill="#0d1117"/>
-  <text x="60" y="78" fill="#e6edf3" font-size="34" font-weight="700">Voice Agent Test Harness</text>
+  <text x="60" y="78" fill="#e6edf3" font-size="34" font-weight="700">Eunlor</text>
   <text x="60" y="112" fill="#8b949e" font-size="18">One test call, end to end: a scripted caller talks to your agent, every turn is transcribed, judged and gated in CI.</text>
 
   <!-- Row 1 -->

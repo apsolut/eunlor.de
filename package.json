@@ -1,5 +1,5 @@
 {
-  "name": "voiceguard",
+  "name": "eunlor",
   "version": "0.1.0",
   "description": "Open-source test-and-eval harness for voice/chat AI agents",
   "type": "module",
@@ -8,7 +8,7 @@
     "node": ">=20"
   },
   "bin": {
-    "voiceguard": "./dist/cli/index.js"
+    "eunlor": "./dist/cli/index.js"
   },
   "scripts": {
     "build": "tsc -p tsconfig.json",

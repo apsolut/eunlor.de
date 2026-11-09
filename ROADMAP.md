@@ -1,6 +1,6 @@
-# VoiceGuard Plan (4 weeks, 9 Nov to 6 Dec 2026)
+# Eunlor Plan (4 weeks, 9 Nov to 6 Dec 2026)
 
-Owner: Alek (github.com/apsolut). Written 9 Nov 2026. Research behind it: the "VoiceGuard Provider Research" Page.
+Owner: Alek (github.com/apsolut). Written 9 Nov 2026, updated 9 Nov 2026 with the name Eunlor. Research behind it: the "Eunlor Provider Research" Page.
 
 **Ground rules**
 - Public commits, pushes, deploys and posts happen only on evenings (after 18:00) and weekends, Europe/Berlin. Local commits can happen at any time.
@@ -10,7 +10,7 @@ Owner: Alek (github.com/apsolut). Written 9 Nov 2026. Research behind it: the "V
 
 ## Goal
 
-Make VoiceGuard a credible open-source voice-agent test harness, so recruiters and hiring managers for Forward Deployed / AI Engineer roles can see Alek ship, measure and explain production voice AI.
+Make Eunlor a credible open-source voice-agent test harness, so recruiters and hiring managers for Forward Deployed / AI Engineer roles can see Alek ship, measure and explain production voice AI.
 
 ## Success metrics
 
@@ -27,19 +27,21 @@ Make VoiceGuard a credible open-source voice-agent test harness, so recruiters a
 These are estimates for a solo launch with no paid promotion.
 
 ## Current state (9 Nov)
-- [x] Local scaffold at `/workspace/voiceguard` (commit 2fe4c04): mock agent, Media Streams WebSocket bridge, mulaw codec, Docker, 8 tests passing
+- [x] Local scaffold (originally committed as `/workspace/voiceguard` at 2fe4c04; renamed to `/workspace/eunlor` on 9 Nov): mock agent, Media Streams WebSocket bridge, mulaw codec, Docker, 8 tests passing
 - [x] Provider research Page
+- [x] Name decided: Eunlor (YOON-lor), from Eunomia, the Greek goddess of good order and fair law
 
 ## Week 1: 9 to 15 Nov. The core runs locally with no keys
 - [ ] Bot: adapter interfaces (`Transport`, `STT`, `TTS`, `LLM`, `Scorer`, `Reporter`) and a provider registry
 - [ ] Bot: YAML scenario schema (persona, goal, script hints, perturbations, assertions) and a validator
-- [ ] Bot: local stack in docker compose (whisper.cpp server, Kokoro, Ollama, mock agent) with `voiceguard quickstart`
+- [ ] Bot: local stack in docker compose (whisper.cpp server, Kokoro, Ollama, mock agent) with `eunlor quickstart`
 - [ ] Bot: scorers for task success (state assertions on the mock tool server), latency (VAD on the recording), cost (`prices.yaml`) and pass^k
 - [ ] Bot: first 6 scenarios: refund, angry caller, accent, barge-in, silence, prompt injection
 - [ ] Bot: measure install to first result on a clean box; target under 5 min
-- [ ] Alek: confirm the name, or choose an alternative (see Decisions)
+- [x] Alek: confirm the name, or choose an alternative (see Decisions) — decided 9 Nov: Eunlor
+- [ ] Alek, this week: secure eunlor.dev and eunlor.com, the GitHub org `eunlor`, the npm and PyPI names, and the @eunlor handle on X (rechecked free on 9 Nov; buy promptly)
 - [ ] Alek: sign up for Deepgram ($200 credit) and an LLM key, then add both to the local `.env`. Never share keys in chat.
-- [ ] Alek, at the weekend: create a private GitHub repo `apsolut/<name>` and let the bot push
+- [ ] Alek, at the weekend: create the GitHub org `eunlor` and a private repo `eunlor/eunlor`, then let the bot push
 
 ## Week 2: 16 to 22 Nov. Hosted mode and real agents
 - [ ] Alek: add a card to Twilio (upgrade from trial) and buy one US number (first month free)
@@ -57,7 +59,7 @@ These are estimates for a solo launch with no paid promotion.
 - [ ] Bot: static leaderboard page from the scorecards (GitHub Pages)
 - [ ] Bot: 60-second demo script and an automated demo run (Call My Agent, live transcript, a caught failure, a red CI check)
 - [ ] Alek: record the voice-over and screen capture (about 1 hour)
-- [ ] Alek: buy the domain and approve the logo
+- [ ] Alek: buy eunlor.dev and eunlor.com, and approve the logo
 - [ ] Alek: apply to Deepgram for Startups, Cartesia Startups and AssemblyAI Startup Program (the bot drafts the answers)
 - [ ] Alek, Sun 29 Nov: make the repo public, tag v0.1.0, publish to npm, publish the leaderboard
 
@@ -80,11 +82,24 @@ These are estimates for a solo launch with no paid promotion.
 ## Decisions needed from Alek
 1. **Twilio card**: upgrade the trial (about $20 top-up) before Week 2 phone tests?
 2. **Keys**: Deepgram, ElevenLabs (free tier or Starter at $6), and one LLM (OpenAI, Groq or Gemini).
-3. **Name**: "VoiceGuard" is crowded. voiceguard.ai is a deepfake-scam detector, BlueWave AI sells "VoiceGuard" for banks, and about 470 GitHub repos use the name, mostly deepfake detection. The npm name `voiceguard` is free. Keep it with a qualifier (e.g. "VoiceGuard CI"), or rename.
-4. **Domain**: voiceguard.dev looks unregistered by RDAP; confirm at a registrar. Free alternatives found: voiceci.dev, dialcheck.dev, callprobe.dev, voxgate.dev. callgate.dev is taken.
+3. **Name**: decided 9 Nov. The project is **Eunlor** (YOON-lor), from Eunomia, the Greek goddess of good order and fair law. The earlier working name was dropped because it clashed with deepfake-detection products.
+4. **Secure the name, this week**: buy **eunlor.dev** and **eunlor.com**, create the GitHub org **eunlor**, register the **npm** and **PyPI** package names, and claim **@eunlor** on X. Rechecked on 9 Nov 2026, evening Europe/Berlin: all of these looked free (see the check notes below). Register them promptly; a lookup is not a reservation.
 5. **Logo**: the bot generates 3 options in Week 3; Alek picks one.
 6. **The 10 target bots**: proposed list in the table below. Alek confirms or swaps.
 7. **Monthly benchmark budget**: proposed cap $40 a month.
+
+### Name-availability recheck (9 Nov 2026, evening, Europe/Berlin)
+| Asset | Check | Result |
+|---|---|---|
+| eunlor.dev | Google registry RDAP 404; Google DNS NXDOMAIN | Appears available |
+| eunlor.com | IANA RDAP 404 ("Domain not found : eunlor.com"); Google DNS NXDOMAIN | Appears available |
+| eunlor.ai (optional extra) | Identity Digital RDAP 404 | Appears available |
+| npm `eunlor` | registry.npmjs.org HTTP 404 | Appears available |
+| PyPI `eunlor` | pypi.org/pypi/eunlor/json HTTP 404 | Appears available |
+| GitHub org and user `eunlor` | api.github.com HTTP 404 | Appears available (0 repos named eunlor) |
+| X @eunlor | Official user lookup: user not found | Appears available |
+
+Confirm each one at the registrar or signup page before paying. RDAP and DNS being empty is not a guarantee against reserved names or a same-day registration.
 
 ### Proposed 10 target bots (all deployed in Alek's own accounts or run locally)
 | # | Bot | Transport |
@@ -96,14 +111,14 @@ These are estimates for a solo launch with no paid promotion.
 | 5 | Retell template agent | Web call (later) or phone |
 | 6 | Deepgram Voice Agent API demo | WebSocket |
 | 7 | OpenAI Realtime agent (own sample) | WebSocket |
-| 8 | VoiceGuard mock agent (baseline) | Built in |
+| 8 | Eunlor mock agent (baseline) | Built in |
 | 9 | Twilio + Pipecat phone agent | Phone |
 | 10 | One more community OSS agent Alek likes | WebSocket |
 
 ## Risks
 | Risk | Mitigation |
 |---|---|
-| Name clash or confusion with deepfake-detection products | Decide in Week 1, before any public mention |
+| The new name is taken before we register it | Alek registers eunlor.dev, eunlor.com, GitHub org, npm, PyPI and @eunlor this week |
 | Leaderboard seen as unfair by vendors | Fixed, published scenarios; dated scorecards; config disclosed; vendors may submit their best config |
 | Calling third-party agents without permission (TCPA, terms) | Test only agents Alek deploys or has written permission for |
 | Costs creep (platform minutes on target agents) | 3 runs × 6 scenarios on the leaderboard, a hard cap in config, WebSocket over phone |
@@ -113,7 +128,9 @@ These are estimates for a solo launch with no paid promotion.
 | Vendor API changes break adapters | Contract tests on recorded fixtures; nightly smoke run |
 
 ## Launch checklist
-- [ ] Name, domain and logo final
+- [x] Name decided: Eunlor (YOON-lor)
+- [ ] Domain, GitHub org, npm, PyPI and @eunlor handles secured
+- [ ] Logo final
 - [ ] Repo public with MIT LICENSE, README, CONTRIBUTING, CODE_OF_CONDUCT and SECURITY
 - [ ] `docker compose up` to first scorecard in under 5 min on a clean machine, with no keys
 - [ ] 12 scenarios in the library, each with a pass condition

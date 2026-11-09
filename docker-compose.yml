@@ -1,12 +1,12 @@
 services:
-  voiceguard:
+  eunlor:
     build: .
     ports:
       - "8080:8080"
     environment:
       HOST: "0.0.0.0"
       PORT: "8080"
-      VOICEGUARD_MOCK: "1"
+      EUNLOR_MOCK: "1"
       # Uncomment + fill for real calls (after provider research):
       # TWILIO_ACCOUNT_SID: ""
       # TWILIO_AUTH_TOKEN: ""

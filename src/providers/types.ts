@@ -1,5 +1,5 @@
 /**
- * Provider-agnostic interfaces for VoiceGuard.
+ * Provider-agnostic interfaces for Eunlor.
  * Week 1: mocks work end-to-end. Real Twilio/Deepgram/TTS/Agent adapters come after provider research.
  */
 
@@ -40,7 +40,7 @@ export interface AgentTarget {
   metadata?: Record<string, string>;
 }
 
-export interface VoiceGuardProviders {
+export interface EunlorProviders {
   telephony: TelephonyProvider;
   stt: SttProvider;
   tts: TtsProvider;

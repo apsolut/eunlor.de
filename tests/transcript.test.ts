@@ -8,7 +8,7 @@ import type { TranscriptEvent } from '../src/stt/types.js';
 
 describe('transcript event ordering', () => {
   it('mock STT emits interim then final in order', async () => {
-    const dir = mkdtempSync(join(tmpdir(), 'vg-'));
+    const dir = mkdtempSync(join(tmpdir(), 'eunlor-'));
     const callId = 'order-test';
     const sink = new TranscriptSink({ callId, runsDir: dir });
     const events: TranscriptEvent[] = [];

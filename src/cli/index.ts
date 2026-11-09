@@ -11,7 +11,7 @@ import { publicUrlToWs } from '../telephony/twilio.js';
 const program = new Command();
 
 program
-  .name('voiceguard')
+  .name('eunlor')
   .description('Open-source test-and-eval harness for voice/chat AI agents')
   .version('0.1.0');
 
@@ -29,14 +29,14 @@ program
     host: string;
     duration: string;
   }) => {
-    const mock = Boolean(opts.mock) || process.env.VOICEGUARD_MOCK === '1';
+    const mock = Boolean(opts.mock) || process.env.EUNLOR_MOCK === '1';
     const port = Number(opts.port);
     const host = opts.host;
     const callId = randomUUID();
     const runsDir = join(process.cwd(), 'runs');
 
-    if (!mock && !to && !process.env.VOICEGUARD_DEFAULT_TO) {
-      console.error('Usage: voiceguard call --to +49...   or   voiceguard call --mock');
+    if (!mock && !to && !process.env.EUNLOR_DEFAULT_TO) {
+      console.error('Usage: eunlor call --to +49...   or   eunlor call --mock');
       process.exitCode = 1;
       return;
     }
@@ -59,7 +59,7 @@ program
     try {
       if (mock) {
         const mediaWsUrl = `ws://127.0.0.1:${server.port}/media-stream?callId=${encodeURIComponent(callId)}`;
-        console.log(`[voiceguard] mock call callId=${callId} → ${dest}`);
+        console.log(`[eunlor] mock call callId=${callId} → ${dest}`);
         await providers.telephony.startCall({ to: dest, callId, mediaWsUrl });
         const result = await runMockTwilioClient({
           mediaWsUrl,
@@ -67,7 +67,7 @@ program
           maxDurationMs: Number(opts.duration),
         });
         console.log(
-          `[voiceguard] mock done frames=${result.framesSent} bytes=${result.bytesSent} run=runs/${callId}/`,
+          `[eunlor] mock done frames=${result.framesSent} bytes=${result.bytesSent} run=runs/${callId}/`,
         );
       } else {
         const publicBase = (process.env.PUBLIC_BASE_URL ?? '').replace(/\/$/, '');
@@ -75,10 +75,10 @@ program
           throw new Error('PUBLIC_BASE_URL required for real calls (ngrok/cloudflared HTTPS URL)');
         }
         const mediaWsUrl = publicUrlToWs(publicBase, `/media-stream?callId=${encodeURIComponent(callId)}`);
-        console.log(`[voiceguard] placing call callId=${callId} to=${dest}`);
+        console.log(`[eunlor] placing call callId=${callId} to=${dest}`);
         const placed = await providers.telephony.startCall({ to: dest, callId, mediaWsUrl });
-        console.log(`[voiceguard] call status=${placed.status} externalId=${placed.externalId}`);
-        console.log('[voiceguard] server stays up; Ctrl+C to stop. Live: GET /transcripts or WS /live');
+        console.log(`[eunlor] call status=${placed.status} externalId=${placed.externalId}`);
+        console.log('[eunlor] server stays up; Ctrl+C to stop. Live: GET /transcripts or WS /live');
         await new Promise(() => {
           /* run until signal */
         });
@@ -100,7 +100,7 @@ program
   .option('--port <port>', 'Server port', process.env.PORT ?? '8080')
   .option('--host <host>', 'Bind host', process.env.HOST ?? '0.0.0.0')
   .action(async (opts: { mock: boolean; port: string; host: string }) => {
-    const mock = Boolean(opts.mock) || process.env.VOICEGUARD_MOCK === '1';
+    const mock = Boolean(opts.mock) || process.env.EUNLOR_MOCK === '1';
     const providers = mock ? createMockProviders() : createProvidersFromEnv();
     const server = await startServer({
       host: opts.host,
@@ -108,7 +108,7 @@ program
       sttProvider: providers.stt,
       publicBaseUrl: process.env.PUBLIC_BASE_URL,
     });
-    console.log(`[voiceguard] serving ${server.url} (stt=${providers.stt.name})`);
+    console.log(`[eunlor] serving ${server.url} (stt=${providers.stt.name})`);
     await new Promise(() => {
       /* until signal */
     });

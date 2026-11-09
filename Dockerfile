@@ -1,4 +1,4 @@
-# VoiceGuard — Week 1 scaffold
+# Eunlor — Week 1 scaffold
 FROM node:20-bookworm-slim AS deps
 WORKDIR /app
 RUN corepack enable && corepack prepare pnpm@9.15.0 --activate

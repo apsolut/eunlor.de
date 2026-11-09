@@ -15,7 +15,7 @@ export interface ServerOptions {
   sttProvider: SttProvider;
 }
 
-export interface VoiceGuardServer {
+export interface EunlorServer {
   url: string;
   port: number;
   host: string;
@@ -32,7 +32,7 @@ export interface VoiceGuardServer {
  *  - WS /live → same events over WebSocket
  *  - GET /health
  */
-export async function startServer(opts: ServerOptions): Promise<VoiceGuardServer> {
+export async function startServer(opts: ServerOptions): Promise<EunlorServer> {
   const host = opts.host ?? process.env.HOST ?? '0.0.0.0';
   const port = opts.port ?? Number(process.env.PORT ?? 8080);
   const runsDir = opts.runsDir ?? join(process.cwd(), 'runs');
