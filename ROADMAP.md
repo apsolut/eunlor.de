@@ -59,12 +59,12 @@ These are estimates for a solo launch with no paid promotion.
 - [ ] Alek: record the voice-over and screen capture (about 1 hour)
 - [ ] Alek: buy the domain and approve the logo
 - [ ] Alek: apply to Deepgram for Startups, Cartesia Startups and AssemblyAI Startup Program (the bot drafts the answers)
+- [ ] Alek, Sun 29 Nov: make the repo public, tag v0.1.0, publish to npm, publish the leaderboard
 
 ## Week 4: 30 Nov to 6 Dec. Launch
 - [ ] Bot: README polish, docs site, CONTRIBUTING with a scenario-contribution guide, issue templates, `good first scenario` labels
 - [ ] Bot: case-study blog post and benchmark write-up (drafts)
 - [ ] Bot: Show HN, X and LinkedIn drafts. The bot never posts them.
-- [ ] Alek, Sat 28 Nov or Sun 29 Nov: make the repo public, tag v0.1.0, publish to npm, publish the leaderboard
 - [ ] Alek, Tue 1 Dec at 18:30 Berlin: post Show HN, X and LinkedIn
 - [ ] Alek, Thu 3 Dec evening: send the DevRel emails (Deepgram, Cartesia, ElevenLabs, LiveKit, Pipecat/Daily, Vapi), drafted by the bot
 - [ ] Alek: set up GitHub Sponsors on apsolut
