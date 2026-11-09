@@ -1,0 +1,44 @@
+import type { ScenarioResult } from '../run/scenario-runner.js';
+
+export interface SuiteSummary {
+  generatedAt: string;
+  scenarios: number;
+  calls: number;
+  passed: number;
+  failed: number;
+  setupErrors: number;
+  harnessErrors: number;
+  scored: number;
+  /** Overall scored pass rate, or null if nothing was scored. */
+  passRate: number | null;
+  flakyScenarios: number;
+}
+
+export interface SuiteReport {
+  summary: SuiteSummary;
+  scenarios: ScenarioResult[];
+}
+
+export function buildSuiteReport(scenarios: ScenarioResult[], generatedAt = new Date().toISOString()): SuiteReport {
+  const calls = scenarios.flatMap((s) => s.calls);
+  const passed = calls.filter((c) => c.verdict === 'passed').length;
+  const failed = calls.filter((c) => c.verdict === 'failed').length;
+  const setupErrors = calls.filter((c) => c.verdict === 'setup_error').length;
+  const harnessErrors = calls.filter((c) => c.verdict === 'harness_error').length;
+  const scored = passed + failed;
+  return {
+    summary: {
+      generatedAt,
+      scenarios: scenarios.length,
+      calls: calls.length,
+      passed,
+      failed,
+      setupErrors,
+      harnessErrors,
+      scored,
+      passRate: scored === 0 ? null : passed / scored,
+      flakyScenarios: scenarios.filter((s) => s.flaky).length,
+    },
+    scenarios,
+  };
+}
