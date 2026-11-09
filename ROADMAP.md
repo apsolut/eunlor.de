@@ -1,0 +1,127 @@
+# VoiceGuard Plan (4 weeks, 9 Nov to 6 Dec 2026)
+
+Owner: Alek (github.com/apsolut). Written 9 Nov 2026. Research behind it: the "VoiceGuard Provider Research" Page.
+
+**Ground rules**
+- Public commits, pushes, deploys and posts happen only on evenings (after 18:00) and weekends, Europe/Berlin. Local commits can happen at any time.
+- The bot never posts on X or LinkedIn. It writes drafts, and Alek posts them himself.
+- Keep costs low: about $40 a month in total, and local mode stays at $0.
+- Twilio trial accounts block `<Stream>`, so live phone-call tests need a card on the account first.
+
+## Goal
+
+Make VoiceGuard a credible open-source voice-agent test harness, so recruiters and hiring managers for Forward Deployed / AI Engineer roles can see Alek ship, measure and explain production voice AI.
+
+## Success metrics
+
+| Metric | By launch (6 Dec) | By 90 days (early Mar 2027) |
+|---|---|---|
+| GitHub stars | 75 | 300 |
+| Demo video views (all platforms) | 500 | 2,000 |
+| Time from install to first result (fresh machine) | under 5 min | under 5 min |
+| Bots on the benchmark leaderboard | 10 | 15, with 3 monthly reruns |
+| Scenarios in the library | 12 | 25, with 5 from outside contributors |
+| Upstream bug filed through the case study | 1 filed | 1 acknowledged or fixed |
+| Recruiter or hiring-manager conversations | 1 | 3 to 5 |
+
+These are estimates for a solo launch with no paid promotion.
+
+## Current state (9 Nov)
+- [x] Local scaffold at `/workspace/voiceguard` (commit 2fe4c04): mock agent, Media Streams WebSocket bridge, mulaw codec, Docker, 8 tests passing
+- [x] Provider research Page
+
+## Week 1: 9 to 15 Nov. The core runs locally with no keys
+- [ ] Bot: adapter interfaces (`Transport`, `STT`, `TTS`, `LLM`, `Scorer`, `Reporter`) and a provider registry
+- [ ] Bot: YAML scenario schema (persona, goal, script hints, perturbations, assertions) and a validator
+- [ ] Bot: local stack in docker compose (whisper.cpp server, Kokoro, Ollama, mock agent) with `voiceguard quickstart`
+- [ ] Bot: scorers for task success (state assertions on the mock tool server), latency (VAD on the recording), cost (`prices.yaml`) and pass^k
+- [ ] Bot: first 6 scenarios: refund, angry caller, accent, barge-in, silence, prompt injection
+- [ ] Bot: measure install to first result on a clean box; target under 5 min
+- [ ] Alek: confirm the name, or choose an alternative (see Decisions)
+- [ ] Alek: sign up for Deepgram ($200 credit) and an LLM key, then add both to the local `.env`. Never share keys in chat.
+- [ ] Alek, at the weekend: create a private GitHub repo `apsolut/<name>` and let the bot push
+
+## Week 2: 16 to 22 Nov. Hosted mode and real agents
+- [ ] Alek: add a card to Twilio (upgrade from trial) and buy one US number (first month free)
+- [ ] Bot: Twilio phone transport, live-tested against Alek's own number or bot only
+- [ ] Bot: Vapi WebSocket, ElevenLabs Agents WebSocket and generic WebSocket (Pipecat) transports
+- [ ] Bot: Deepgram Flux STT, plus ElevenLabs and Deepgram Aura-2 TTS adapters
+- [ ] Bot: hallucination scorer (against a knowledge fixture) and policy scorer (regex, timing, LLM judge with evidence quotes)
+- [ ] Bot: GitHub Action that posts a scorecard comment to the PR and fails when a gate fails
+- [ ] Alek: choose the 10 target bots, then deploy or approve each in his own accounts
+
+## Week 3: 23 to 29 Nov. Case study, benchmark, demo
+- [ ] Bot: case study. Test the OSS Pipecat and LiveKit example agents, reproduce one real bug, write a minimal repro
+- [ ] Alek: review the bug and file it upstream under his account (an evening slot)
+- [ ] Bot: benchmark runner with fixed scenario pack v1, 3 runs per scenario, and a dated JSON scorecard
+- [ ] Bot: static leaderboard page from the scorecards (GitHub Pages)
+- [ ] Bot: 60-second demo script and an automated demo run (Call My Agent, live transcript, a caught failure, a red CI check)
+- [ ] Alek: record the voice-over and screen capture (about 1 hour)
+- [ ] Alek: buy the domain and approve the logo
+- [ ] Alek: apply to Deepgram for Startups, Cartesia Startups and AssemblyAI Startup Program (the bot drafts the answers)
+
+## Week 4: 30 Nov to 6 Dec. Launch
+- [ ] Bot: README polish, docs site, CONTRIBUTING with a scenario-contribution guide, issue templates, `good first scenario` labels
+- [ ] Bot: case-study blog post and benchmark write-up (drafts)
+- [ ] Bot: Show HN, X and LinkedIn drafts. The bot never posts them.
+- [ ] Alek, Sat 28 Nov or Sun 29 Nov: make the repo public, tag v0.1.0, publish to npm, publish the leaderboard
+- [ ] Alek, Tue 1 Dec at 18:30 Berlin: post Show HN, X and LinkedIn
+- [ ] Alek, Thu 3 Dec evening: send the DevRel emails (Deepgram, Cartesia, ElevenLabs, LiveKit, Pipecat/Daily, Vapi), drafted by the bot
+- [ ] Alek: set up GitHub Sponsors on apsolut
+- [ ] Bot: triage issues and PRs daily; draft the reply to each
+
+## Sponsorship timing
+1. Week 1: claim free signup credits only (Deepgram $200, AssemblyAI $50, Speechmatics $100, LiveKit free tier).
+2. Week 3, once v0.1 and the demo exist: apply to Deepgram, Cartesia and AssemblyAI startup programs.
+3. Week 4, two days after launch: send DevRel emails with the demo, benchmark and star count. Follow up after 7 days.
+4. Month 2 or later: Open Collective, if a company asks for invoices. GitHub Secure OSS Fund once the project is established.
+5. Sponsored placements are always labeled. The default stack stays local, and sponsors never touch benchmark methodology.
+
+## Decisions needed from Alek
+1. **Twilio card**: upgrade the trial (about $20 top-up) before Week 2 phone tests?
+2. **Keys**: Deepgram, ElevenLabs (free tier or Starter at $6), and one LLM (OpenAI, Groq or Gemini).
+3. **Name**: "VoiceGuard" is crowded. voiceguard.ai is a deepfake-scam detector, BlueWave AI sells "VoiceGuard" for banks, and about 470 GitHub repos use the name, mostly deepfake detection. The npm name `voiceguard` is free. Keep it with a qualifier (e.g. "VoiceGuard CI"), or rename.
+4. **Domain**: voiceguard.dev looks unregistered by RDAP; confirm at a registrar. Free alternatives found: voiceci.dev, dialcheck.dev, callprobe.dev, voxgate.dev. callgate.dev is taken.
+5. **Logo**: the bot generates 3 options in Week 3; Alek picks one.
+6. **The 10 target bots**: proposed list in the table below. Alek confirms or swaps.
+7. **Monthly benchmark budget**: proposed cap $40 a month.
+
+### Proposed 10 target bots (all deployed in Alek's own accounts or run locally)
+| # | Bot | Transport |
+|---|---|---|
+| 1 | Pipecat quickstart / example agent (self-hosted) | WebSocket |
+| 2 | LiveKit agent-starter (self-hosted) | LiveKit room (later) or SIP |
+| 3 | Vapi template assistant | Vapi WebSocket |
+| 4 | ElevenLabs Agents template | ElevenLabs WebSocket |
+| 5 | Retell template agent | Web call (later) or phone |
+| 6 | Deepgram Voice Agent API demo | WebSocket |
+| 7 | OpenAI Realtime agent (own sample) | WebSocket |
+| 8 | VoiceGuard mock agent (baseline) | Built in |
+| 9 | Twilio + Pipecat phone agent | Phone |
+| 10 | One more community OSS agent Alek likes | WebSocket |
+
+## Risks
+| Risk | Mitigation |
+|---|---|
+| Name clash or confusion with deepfake-detection products | Decide in Week 1, before any public mention |
+| Leaderboard seen as unfair by vendors | Fixed, published scenarios; dated scorecards; config disclosed; vendors may submit their best config |
+| Calling third-party agents without permission (TCPA, terms) | Test only agents Alek deploys or has written permission for |
+| Costs creep (platform minutes on target agents) | 3 runs × 6 scenarios on the leaderboard, a hard cap in config, WebSocket over phone |
+| Local mode is too slow on CPU | Latency measured from the recording; small models by default; GPU optional |
+| Day-job time conflicts | Bot works in the day; Alek's tasks fit in 30-minute evening slots |
+| Case study finds no real bug | Run 6+ scenarios on 2 OSS agents; fall back to a documented limitation with a repro |
+| Vendor API changes break adapters | Contract tests on recorded fixtures; nightly smoke run |
+
+## Launch checklist
+- [ ] Name, domain and logo final
+- [ ] Repo public with MIT LICENSE, README, CONTRIBUTING, CODE_OF_CONDUCT and SECURITY
+- [ ] `docker compose up` to first scorecard in under 5 min on a clean machine, with no keys
+- [ ] 12 scenarios in the library, each with a pass condition
+- [ ] GitHub Action published, with an example PR showing a red check
+- [ ] Leaderboard live with a dated scorecard for 10 bots and a published methodology
+- [ ] 60-second demo video uploaded and embedded in the README
+- [ ] Case-study post published; upstream issue linked
+- [ ] npm package `v0.1.0` published
+- [ ] Show HN, X and LinkedIn drafts approved by Alek; posted by Alek in an evening slot
+- [ ] DevRel email drafts ready
+- [ ] No keys or secrets in git history (gitleaks scan)
