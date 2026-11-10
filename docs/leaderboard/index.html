@@ -41,8 +41,10 @@
     .mono { font-family: var(--mono); font-size: 12px; }
     .hero-kpis { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; margin: 0 0 24px; width: 100%; }
     .kpi { display: flex; flex-direction: column; gap: 6px; background: var(--color-panel); color: var(--color-heading); border: 0.5px solid var(--color-panel-edge); border-radius: 12px; padding: 16px 20px; min-width: 0; }
-    th.num, td.num { font-variant-numeric: tabular-nums; font-family: var(--mono); font-size: 13px; white-space: nowrap; min-width: 7.5rem; }
-    td.num { color: var(--color-heading); }
+    th.num, td.num { font-variant-numeric: tabular-nums; white-space: nowrap; min-width: 7.5rem; }
+    td.num { color: var(--color-heading); font-family: var(--mono); font-size: 13px; font-weight: 400; }
+    td.num .rate { font-family: Inter, "IBM Plex Sans", ui-sans-serif, system-ui, sans-serif; font-weight: 600; font-variant-numeric: tabular-nums; font-size: 13.5px; letter-spacing: -0.01em; }
+    td.num .muted { font-weight: 400; }
     a.report-link { color: var(--color-heading); text-decoration: underline; text-underline-offset: 3px; }
     a.report-link:hover { color: var(--color-proof-lime); }
     tr.reference td { color: var(--color-muted); }
@@ -71,7 +73,7 @@
   <main class="stage">
     <p class="kicker">Eunlor · static scorecard</p>
     <h1>Leaderboard</h1>
-    <p class="lede">Latest scored suite for each target, built 10 Nov, 04:50 Europe/Berlin. Time-to-first-word and barge-in are percentiles across scored calls. Local and mock runs cost $0.</p>
+    <p class="lede">Latest scored suite for each target, built 10 Nov, 04:59 Europe/Berlin. Time-to-first-word and barge-in are percentiles across scored calls. Local and mock runs cost $0.</p>
     <div class="hero-kpis">
       <div class="kpi proof"><span class="label">Top pass rate</span><span class="value">100%</span><span class="hint">Pipecat Harbour Leaf</span></div>
       <div class="kpi"><span class="label">Targets</span><span class="value">2</span></div>
@@ -84,7 +86,7 @@
     <tr class="">
         <td data-label="Target">Pipecat Harbour Leaf</td>
         <td data-label="Pack">Pipecat WebSocket</td>
-        <td class="num" data-label="Pass rate"><strong>100%</strong> <span class="muted">15/15</span></td>
+        <td class="num" data-label="Pass rate"><span class="rate">100%</span> <span class="muted">15/15</span></td>
         <td class="num" data-label="TTFW p50">476 ms</td>
         <td class="num" data-label="TTFW p95">707 ms</td>
         <td class="num" data-label="Barge-in p50"><span title="no barge-ins recorded" aria-label="no barge-ins recorded">—</span></td>
@@ -95,7 +97,7 @@
 <tr class="">
         <td data-label="Target">Pipecat Harbour Leaf (Ollama llama3.2:1b)</td>
         <td data-label="Pack">Pipecat Harbour Leaf (Ollama llama3.2:1b pilot)</td>
-        <td class="num" data-label="Pass rate"><strong>37.9%</strong> <span class="muted">22/58</span></td>
+        <td class="num" data-label="Pass rate"><span class="rate">37.9%</span> <span class="muted">22/58</span></td>
         <td class="num" data-label="TTFW p50">481 ms</td>
         <td class="num" data-label="TTFW p95">691 ms</td>
         <td class="num" data-label="Barge-in p50">251 ms</td>
@@ -106,7 +108,7 @@
 <tr class="reference">
         <td data-label="Target">mock <span class="muted">reference</span></td>
         <td data-label="Pack">Mock suite</td>
-        <td class="num" data-label="Pass rate"><strong>90%</strong> <span class="muted">54/60</span></td>
+        <td class="num" data-label="Pass rate"><span class="rate">90%</span> <span class="muted">54/60</span></td>
         <td class="num" data-label="TTFW p50">481 ms</td>
         <td class="num" data-label="TTFW p95">691 ms</td>
         <td class="num" data-label="Barge-in p50">251 ms</td>

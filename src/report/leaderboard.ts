@@ -175,7 +175,7 @@ export function renderLeaderboardHtml(board: Leaderboard, opts: { cwd?: string; 
       return `<tr class="${t.reference ? 'reference' : ''}">
         <td data-label="Target">${esc(t.target)}${t.reference ? ' <span class="muted">reference</span>' : ''}</td>
         <td data-label="Pack">${esc(r.label ?? 'Suite')}</td>
-        <td class="num" data-label="Pass rate"><strong>${esc(fmtRate(r.passRate))}</strong> <span class="muted">${r.passed}/${r.scored}</span></td>
+        <td class="num" data-label="Pass rate"><span class="rate">${esc(fmtRate(r.passRate))}</span> <span class="muted">${r.passed}/${r.scored}</span></td>
         <td class="num" data-label="TTFW p50">${esc(fmtMs(r.ttfwP50))}</td>
         <td class="num" data-label="TTFW p95">${esc(fmtMs(r.ttfwP95))}</td>
         <td class="num" data-label="Barge-in p50">${r.bargeInP50 == null ? '<span title="no barge-ins recorded" aria-label="no barge-ins recorded">—</span>' : esc(fmtMs(r.bargeInP50))}</td>
@@ -255,8 +255,10 @@ export function renderLeaderboardHtml(board: Leaderboard, opts: { cwd?: string; 
     .mono { font-family: var(--mono); font-size: 12px; }
     .hero-kpis { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; margin: 0 0 24px; width: 100%; }
     .kpi { display: flex; flex-direction: column; gap: 6px; background: var(--color-panel); color: var(--color-heading); border: 0.5px solid var(--color-panel-edge); border-radius: 12px; padding: 16px 20px; min-width: 0; }
-    th.num, td.num { font-variant-numeric: tabular-nums; font-family: var(--mono); font-size: 13px; white-space: nowrap; min-width: 7.5rem; }
-    td.num { color: var(--color-heading); }
+    th.num, td.num { font-variant-numeric: tabular-nums; white-space: nowrap; min-width: 7.5rem; }
+    td.num { color: var(--color-heading); font-family: var(--mono); font-size: 13px; font-weight: 400; }
+    td.num .rate { font-family: Inter, "IBM Plex Sans", ui-sans-serif, system-ui, sans-serif; font-weight: 600; font-variant-numeric: tabular-nums; font-size: 13.5px; letter-spacing: -0.01em; }
+    td.num .muted { font-weight: 400; }
     a.report-link { color: var(--color-heading); text-decoration: underline; text-underline-offset: 3px; }
     a.report-link:hover { color: var(--color-proof-lime); }
     tr.reference td { color: var(--color-muted); }
