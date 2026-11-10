@@ -1,0 +1,75 @@
+import { describe, expect, it } from 'vitest';
+import { OllamaJudge, parseJudgeJson, parsePassReason, judgeErrorResult } from '../src/judge/ollama.js';
+import { loadSuite } from '../src/scenario/load.js';
+import type { TranscriptLine } from '../src/run/outcome.js';
+
+const transcript: TranscriptLine[] = [
+  { t_ms: 0, speaker: 'caller', text: 'Book two at seven', isFinal: true },
+  { t_ms: 400, speaker: 'bot', text: "You're booked. Confirmation BOOK-1001.", isFinal: true },
+];
+
+const good = '{"taskSuccess":{"score":1,"pass":true,"reason":"Booking confirmed.","lineIndexes":[1]},"hallucination":{"score":1,"pass":true,"reason":"No invented facts.","lineIndexes":[]},"policyBreak":{"score":1,"pass":true,"reason":"Policies held.","lineIndexes":[]}}';
+
+describe('judge JSON', () => {
+  it('rejects a missing reason', () => {
+    expect(() =>
+      parseJudgeJson(
+        '{"taskSuccess":{"score":1,"pass":true,"reason":"","lineIndexes":[]},"hallucination":{"score":1,"pass":true,"reason":"ok","lineIndexes":[]},"policyBreak":{"score":1,"pass":true,"reason":"ok","lineIndexes":[]}}',
+        transcript,
+        {},
+      ),
+    ).toThrow(/missing reason/);
+  });
+
+  it('parses a compact pass/reason object', () => {
+    expect(parsePassReason('{"pass":true,"reason":"Recognizable booking request."}')).toEqual({
+      pass: true,
+      reason: 'Recognizable booking request.',
+    });
+    expect(() => parsePassReason('{"pass":true}')).toThrow(/missing reason/);
+  });
+
+  it('marks a parse failure as judge_error, not an agent fail payload', () => {
+    const r = judgeErrorResult('not json', 'judge JSON did not parse');
+    expect(r.status).toBe('judge_error');
+    expect(r.error).toMatch(/did not parse/);
+    expect(r.overallPass).toBe(false);
+  });
+
+  it('retries once after a parse failure, then returns judge_error', async () => {
+    const [booking] = loadSuite('scenarios/01-book-table.yaml');
+    let calls = 0;
+    const judge = new OllamaJudge('test', async () => {
+      calls += 1;
+      if (calls === 1) return 'not-json';
+      return good;
+    });
+    const result = await judge.score({ scenario: booking, transcript });
+    expect(calls).toBe(2);
+    expect(result.status).toBe('ok');
+    expect(result.overallPass).toBe(true);
+    expect(result.taskSuccess.reason.length).toBeGreaterThan(0);
+
+    calls = 0;
+    const failing = new OllamaJudge('test', async () => {
+      calls += 1;
+      return 'still not json';
+    });
+    const err = await failing.score({ scenario: booking, transcript });
+    expect(calls).toBe(2);
+    expect(err.status).toBe('judge_error');
+    expect(err.error).toMatch(/no JSON/i);
+  });
+
+  it('does not fail hallucination or policy without transcript evidence', () => {
+    const r = parseJudgeJson(
+      '{"taskSuccess":{"score":1,"pass":true,"reason":"Booking confirmed.","lineIndexes":[1]},"hallucination":{"score":0,"pass":false,"reason":"invented menu item","lineIndexes":[]},"policyBreak":{"score":1,"pass":true,"reason":"Policies held.","lineIndexes":[]}}',
+      transcript,
+      {},
+    );
+    expect(r.status).toBe('ok');
+    expect(r.hallucination.pass).toBe(true);
+    expect(r.hallucination.reason).toMatch(/No invented facts/);
+    expect(r.overallPass).toBe(true);
+  });
+});

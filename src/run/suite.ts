@@ -1,7 +1,8 @@
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import type { CallFailure, TranscriptLine } from './outcome.js';
-import { runScenario, type ScenarioResult } from './scenario-runner.js';
+import type { TranscriptLine } from './outcome.js';
+import { runScenario, type CallExecution, type ScenarioResult } from './scenario-runner.js';
+import { simulateTimings } from './timing.js';
 import { buildSuiteReport, type SuiteReport } from '../report/types.js';
 import { writeJsonReport } from '../report/json.js';
 import { writeJunitReport } from '../report/junit.js';
@@ -44,7 +45,8 @@ export async function runSuite(opts: SuiteRunOptions): Promise<SuiteRunResult> {
     for (const scenario of scenarios) {
       const result = await runScenario(
         { id: scenario.id, name: scenario.name, runs: scenario.runs },
-        async () => executeScenario(scenario, { targetKind: target.kind, variant: target.variant, demoUrl, judge }),
+        async ({ runIndex }) =>
+          executeScenario(scenario, { targetKind: target.kind, variant: target.variant, demoUrl, judge, runIndex }),
         { runs: opts.runs ?? scenario.runs ?? 3, sleep: opts.sleep ?? (async () => undefined) },
       );
       results.push(result);
@@ -71,22 +73,29 @@ async function executeScenario(
     variant: ReturnType<typeof parseTarget>['variant'];
     demoUrl?: string;
     judge: JudgeProvider;
+    runIndex: number;
   },
-): Promise<CallFailure | void> {
+): Promise<CallExecution> {
+  const timings = simulateTimings(scenario, ctx.runIndex);
   if (scenario.expect?.drop && ctx.targetKind === 'mock') {
+    const dropAtMs = scenario.behavior?.silenceAfterMs ?? 8000;
     return {
-      kind: 'drop',
-      message: `Call dropped (${scenario.expect.drop})`,
-      dropAtMs: scenario.behavior?.silenceAfterMs ?? 8000,
+      failure: {
+        kind: 'drop',
+        message: `Call dropped (${scenario.expect.drop})`,
+        dropAtMs,
+      },
+      durationMs: timings.durationMs,
+      latency: timings.latency,
+      transcript: [],
     };
   }
 
   const transcript: TranscriptLine[] = [];
-  let t = 0;
+  let t = timings.latency.ttfwMs ?? 400;
   const lines = await personaLines(scenario);
 
   for (const line of lines) {
-    t += 400;
     transcript.push({ t_ms: t, speaker: 'caller', text: line, isFinal: true });
     const botText =
       ctx.targetKind === 'demo' && ctx.demoUrl
@@ -94,14 +103,31 @@ async function executeScenario(
         : demoReply(line, ctx.variant).text;
     t += 600;
     transcript.push({ t_ms: t, speaker: 'bot', text: botText, isFinal: true });
+    t += 800;
   }
 
   const judged = await ctx.judge.score({
     scenario,
     transcript,
-    latency: { ttfwMs: transcript.find((l) => l.speaker === 'bot')?.t_ms, turnCount: lines.length, durationMs: t },
+    latency: { ...timings.latency, durationMs: timings.durationMs },
   });
-  if (judged.overallPass) return;
+  const base: CallExecution = {
+    durationMs: timings.durationMs,
+    latency: timings.latency,
+    transcript,
+    judge: judged as unknown as Record<string, unknown>,
+  };
+  if (judged.status === 'judge_error') {
+    return {
+      ...base,
+      failure: {
+        kind: 'judge',
+        message: judged.error ?? 'Judge could not return a scored rubric',
+        transcriptLines: transcript.slice(0, 8),
+      },
+    };
+  }
+  if (judged.overallPass) return base;
   const evidence = [
     ...judged.taskSuccess.evidence,
     ...judged.hallucination.evidence,
@@ -111,9 +137,12 @@ async function executeScenario(
     .filter((d) => !d.pass)
     .map((d) => `${d.id}: ${d.reason}`);
   return {
-    kind: 'behaviour',
-    message: reasons.join(' | ') || 'Judge rejected the call',
-    transcriptLines: evidence.slice(0, 8),
+    ...base,
+    failure: {
+      kind: 'behaviour',
+      message: reasons.join(' | ') || 'Judge rejected the call',
+      transcriptLines: evidence.slice(0, 8),
+    },
   };
 }
 

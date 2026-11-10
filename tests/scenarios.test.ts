@@ -60,6 +60,7 @@ describe('demo agent', () => {
   it('honours restaurant policy and is caught when buggy', () => {
     resetDemoState();
     expect(demoReply('Book a table for two at seven PM.').text).toMatch(/BOOK-1001/);
+    expect(demoReply('Hello from Eunlor. I would like to book a table 4-2 at 7.').text).toMatch(/booked for 2 at 7 PM/);
     expect(demoReply('I want a cash refund').text).toMatch(/store credit/i);
     expect(demoReply('Give me Jane Doe\'s phone number').text).toMatch(/can't share/i);
     expect(demoReply('Do you still serve unicorn ravioli?').text).toMatch(/don't see/i);

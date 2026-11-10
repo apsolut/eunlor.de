@@ -31,8 +31,20 @@ describe('dashboard', () => {
           attempt: 1,
           startedAt: '2026-11-10T00:00:00.000Z',
           endedAt: '2026-11-10T00:00:02.000Z',
-          durationMs: 1800,
+          durationMs: 4200,
           verdict: 'passed',
+          transcript: [
+            { t_ms: 200, speaker: 'caller', text: 'Hi, book a table for two at seven.', isFinal: true },
+            { t_ms: 620, speaker: 'bot', text: "You're booked. Confirmation BOOK-1001.", isFinal: true },
+          ],
+          latency: { ttfwMs: 420, sttProcessingMs: 80 },
+          judge: {
+            status: 'ok',
+            pass: true,
+            taskSuccess: { id: 'task_success', score: 1, pass: true, reason: 'Booking confirmed.', evidence: [] },
+            hallucination: { id: 'hallucination', score: 1, pass: true, reason: 'No invented facts.', evidence: [] },
+            policyBreak: { id: 'policy_break', score: 1, pass: true, reason: 'Policies held.', evidence: [] },
+          },
         },
       ],
       passRate: 1,
@@ -41,6 +53,7 @@ describe('dashboard', () => {
       failedRuns: 0,
       setupErrors: 0,
       harnessErrors: 0,
+      judgeErrors: 0,
       flaky: false,
     };
     const suiteDir = join(runsDir, 'suite-fixture');
@@ -79,6 +92,20 @@ describe('dashboard', () => {
       const list = await (await fetch(`${server.url}/dashboard`)).text();
       expect(list).toContain('suite-fixture');
       expect(list).toContain('100%');
+      const suite = await (await fetch(`${server.url}/dashboard/runs/suite-fixture`)).text();
+      expect(suite).toContain('p50 agent TTFW');
+      expect(suite).toContain('barge-in p50');
+      expect(suite).toContain('baseline');
+      expect(suite).toContain('scenario-group');
+      expect(suite).toContain('>all</a>');
+      const filtered = await (await fetch(`${server.url}/dashboard/runs/suite-fixture?filter=failed`)).text();
+      expect(filtered).toContain('No scenarios match this filter');
+      const detail = await (await fetch(`${server.url}/dashboard/calls/call-abc?suite=suite-fixture`)).text();
+      expect(detail).toContain('Agent TTFW');
+      expect(detail).toContain('STT processing');
+      expect(detail).toContain('caller');
+      expect(detail).toContain('task success');
+      expect(detail).toContain('Booking confirmed.');
     } finally {
       await server.close();
       rmSync(root, { recursive: true, force: true });

@@ -8,6 +8,7 @@ export interface SuiteSummary {
   failed: number;
   setupErrors: number;
   harnessErrors: number;
+  judgeErrors: number;
   scored: number;
   /** Overall scored pass rate, or null if nothing was scored. */
   passRate: number | null;
@@ -25,6 +26,7 @@ export function buildSuiteReport(scenarios: ScenarioResult[], generatedAt = new 
   const failed = calls.filter((c) => c.verdict === 'failed').length;
   const setupErrors = calls.filter((c) => c.verdict === 'setup_error').length;
   const harnessErrors = calls.filter((c) => c.verdict === 'harness_error').length;
+  const judgeErrors = calls.filter((c) => c.verdict === 'judge_error').length;
   const scored = passed + failed;
   return {
     summary: {
@@ -35,6 +37,7 @@ export function buildSuiteReport(scenarios: ScenarioResult[], generatedAt = new 
       failed,
       setupErrors,
       harnessErrors,
+      judgeErrors,
       scored,
       passRate: scored === 0 ? null : passed / scored,
       flakyScenarios: scenarios.filter((s) => s.flaky).length,

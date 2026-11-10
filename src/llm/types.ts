@@ -1,6 +1,8 @@
 export interface LlmCompleteOptions {
   model?: string;
   system?: string;
+  /** Ollama `format`: "json" or a JSON Schema object. */
+  format?: 'json' | Record<string, unknown>;
 }
 
 /** Local or hosted LLM used as a judge or persona brain. */

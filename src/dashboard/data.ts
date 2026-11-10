@@ -12,6 +12,7 @@ export interface RunListItem {
   failed: number;
   kind: 'suite' | 'call';
   href: string;
+  status?: string;
 }
 
 export interface CallView {
@@ -20,6 +21,8 @@ export interface CallView {
   verdict?: string;
   durationMs?: number;
   ttfwMs?: number;
+  sttProcessingMs?: number;
+  bargeInMs?: number;
   wavPath?: string;
   wavHref?: string;
   transcript: TranscriptLine[];
@@ -55,12 +58,11 @@ export function listRuns(runsDir: string): RunListItem[] {
         id: name,
         title: `Call · ${name}`,
         generatedAt: String(meta.endedAt ?? ''),
-        passRate: existsSync(join(dir, 'judge.json'))
-          ? (readJson<{ pass?: boolean }>(join(dir, 'judge.json')).pass ? 1 : 0)
-          : null,
+        passRate: judgePassRate(dir),
         calls: 1,
-        failed: existsSync(join(dir, 'judge.json')) && !readJson<{ pass?: boolean }>(join(dir, 'judge.json')).pass ? 1 : 0,
+        failed: judgeFailedCount(dir),
         kind: 'call',
+        status: judgeFile(dir)?.status,
         href: `/dashboard/calls/${encodeURIComponent(name)}`,
       });
     }
@@ -76,12 +78,11 @@ export function listRuns(runsDir: string): RunListItem[] {
         id: name,
         title: `Example · ${name}`,
         generatedAt: '',
-        passRate: existsSync(join(dir, 'judge.json'))
-          ? (readJson<{ pass?: boolean }>(join(dir, 'judge.json')).pass ? 1 : 0)
-          : null,
+        passRate: judgePassRate(dir),
         calls: 1,
-        failed: existsSync(join(dir, 'judge.json')) && !readJson<{ pass?: boolean }>(join(dir, 'judge.json')).pass ? 1 : 0,
+        failed: judgeFailedCount(dir),
         kind: 'call',
+        status: judgeFile(dir)?.status,
         href: `/dashboard/calls/${encodeURIComponent(name)}`,
       });
     }
@@ -105,14 +106,19 @@ export function loadCall(runsDir: string, callId: string, suiteId?: string): Cal
     const report = loadSuiteRun(runsDir, suiteId);
     const call = report?.scenarios.flatMap((s) => s.calls.map((c) => ({ s, c }))).find((x) => x.c.callId === callId);
     if (call) {
+      const transcript = call.c.transcript?.length ? call.c.transcript : (call.c.failure?.transcriptLines ?? []);
       return {
         callId,
         scenario: call.s.name,
         verdict: call.c.verdict,
         durationMs: call.c.durationMs,
-        transcript: call.c.failure?.transcriptLines ?? [],
+        ttfwMs: call.c.latency?.ttfwMs,
+        sttProcessingMs: call.c.latency?.sttProcessingMs,
+        bargeInMs: call.c.latency?.bargeInMs,
+        transcript,
+        judge: call.c.judge as CallView['judge'],
         failure: call.c.failure,
-        timeline: timelineFrom(call.c.failure?.dropAtMs, call.c.durationMs ?? 4000),
+        timeline: timelineFrom(call.c.failure?.dropAtMs, call.c.durationMs ?? 4000, transcript),
       };
     }
   }
@@ -128,7 +134,9 @@ function callFromDir(dir: string, callId: string): CallView {
   const transcript = readJsonl(join(dir, 'transcript.jsonl'));
   const judge = existsSync(join(dir, 'judge.json')) ? readJson<CallView['judge']>(join(dir, 'judge.json')) : undefined;
   const latency = existsSync(join(dir, 'latency.json'))
-    ? readJson<{ timeToFirstWordMs?: number }>(join(dir, 'latency.json'))
+    ? readJson<{ timeToFirstWordMs?: number; ttfwMs?: number; sttProcessingMs?: number; bargeInMs?: number }>(
+        join(dir, 'latency.json'),
+      )
     : undefined;
   const meta = existsSync(join(dir, 'meta.json')) ? readJson<Record<string, unknown>>(join(dir, 'meta.json')) : {};
   const wav = ['inbound.wav', 'persona.wav'].map((n) => join(dir, n)).find((p) => existsSync(p));
@@ -137,7 +145,9 @@ function callFromDir(dir: string, callId: string): CallView {
   return {
     callId,
     durationMs,
-    ttfwMs: latency?.timeToFirstWordMs,
+    ttfwMs: latency?.ttfwMs ?? latency?.timeToFirstWordMs,
+    sttProcessingMs: latency?.sttProcessingMs,
+    bargeInMs: latency?.bargeInMs,
     wavPath: wav,
     wavHref: wav ? `/dashboard/media/${encodeURIComponent(callId)}/${encodeURIComponent(basename(wav))}` : undefined, // runs/ or docs/examples/
     transcript,
@@ -213,7 +223,7 @@ function readJsonl(path: string): TranscriptLine[] {
   if (!existsSync(path)) {
     const txt = join(path.replace(/transcript\.jsonl$/, 'transcript.txt'));
     if (existsSync(txt)) {
-      return [{ t_ms: 0, speaker: 'bot', text: readFileSync(txt, 'utf8').trim(), isFinal: true }];
+      return parseTranscriptTxt(readFileSync(txt, 'utf8'));
     }
     return [];
   }
@@ -222,4 +232,46 @@ function readJsonl(path: string): TranscriptLine[] {
     .map((l) => l.trim())
     .filter(Boolean)
     .map((l) => JSON.parse(l) as TranscriptLine);
+}
+
+function parseTranscriptTxt(raw: string): TranscriptLine[] {
+  const lines = raw.split('\n').map((l) => l.trim()).filter(Boolean);
+  return lines.map((line, i) => {
+    const tagged = line.match(/^\[(caller|bot|unknown)\]\s*(.*)$/i);
+    if (tagged) {
+      return { t_ms: i * 800, speaker: tagged[1]!.toLowerCase() as TranscriptLine['speaker'], text: tagged[2] ?? '', isFinal: true };
+    }
+    return { t_ms: i * 800, speaker: i === 0 ? 'caller' : 'bot', text: line, isFinal: true };
+  });
+}
+
+function judgeFile(dir: string): { pass?: boolean; status?: string } | undefined {
+  const p = join(dir, 'judge.json');
+  return existsSync(p) ? readJson(p) : undefined;
+}
+
+function judgePassRate(dir: string): number | null {
+  const j = judgeFile(dir);
+  if (!j) return null;
+  if (j.status === 'judge_error') return null;
+  return j.pass ? 1 : 0;
+}
+
+function judgeFailedCount(dir: string): number {
+  const j = judgeFile(dir);
+  if (!j || j.status === 'judge_error') return 0;
+  return j.pass ? 0 : 1;
+}
+
+export function suiteLatency(report: SuiteReport): {
+  ttfw: { p50?: number; p95?: number };
+  bargeIn: { p50?: number; p95?: number };
+} {
+  const ttfw = p50p95(
+    report.scenarios.flatMap((s) => s.calls.map((c) => c.latency?.ttfwMs).filter((n): n is number => typeof n === 'number' && n > 0)),
+  );
+  const bargeIn = p50p95(
+    report.scenarios.flatMap((s) => s.calls.map((c) => c.latency?.bargeInMs).filter((n): n is number => typeof n === 'number' && n > 0)),
+  );
+  return { ttfw, bargeIn };
 }

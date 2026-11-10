@@ -6,7 +6,8 @@ export type {
   JudgeProvider,
 } from './types.js';
 export { MockJudge } from './mock.js';
-export { OllamaJudge, parseJudgeJson } from './ollama.js';
+export { OllamaJudge, parseJudgeJson, parsePassReason, judgeErrorResult, repairPrompt } from './ollama.js';
+export { JUDGE_JSON_SCHEMA, LOCAL_PASS_SCHEMA } from './schema.js';
 
 import { ollamaAvailable } from '../llm/ollama.js';
 import { MockJudge } from './mock.js';

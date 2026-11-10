@@ -2,8 +2,9 @@ import type { FastifyInstance } from 'fastify';
 import { createReadStream, existsSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { listRuns, loadSuiteRun, loadCall, p50p95, topFailures } from './data.js';
-import { page, esc, fmtRate, fmtMs } from './html.js';
+import { listRuns, loadSuiteRun, loadCall } from './data.js';
+import { page, esc, fmtRate } from './html.js';
+import { renderSuiteBody, renderCallBody, statusBadge } from './views.js';
 import { loadSuite } from '../scenario/load.js';
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -71,77 +72,9 @@ export async function registerDashboard(app: FastifyInstance, opts: DashboardOpt
       reply.redirect(`/dashboard/calls/${encodeURIComponent(id)}`);
       return;
     }
-    const ttfw = p50p95(
-      report.scenarios.flatMap((s) => s.calls.map((c) => c.durationMs).filter((n) => n >= 50)),
-    );
-    const failures = topFailures(report);
-    const proof = (report.summary.passRate ?? 0) >= 0.8;
-    const kpis = `
-      <div class="kpi-row">
-        <article class="kpi${proof ? ' proof' : ''}">
-          <p class="label">Pass rate</p>
-          <p class="value">${esc(fmtRate(report.summary.passRate))}</p>
-          <p class="hint">${report.summary.passed} passed · ${report.summary.failed} failed</p>
-        </article>
-        <article class="kpi">
-          <p class="label">Top failure</p>
-          <p class="value">${esc(failures[0]?.name ?? '—')}</p>
-          <p class="hint">${failures[0] ? `${failures[0].count} failed runs` : 'No scored failures'}</p>
-        </article>
-        <article class="kpi">
-          <p class="label">p50 / p95 duration</p>
-          <p class="value">${esc(fmtMs(ttfw.p50))}</p>
-          <p class="hint">${ttfw.p50 === undefined ? 'text-only mock timings omitted' : `p95 ${esc(fmtMs(ttfw.p95))} · barge-in n/a`}</p>
-        </article>
-        <article class="kpi">
-          <p class="label">Cost / baseline Δ</p>
-          <p class="value">$0</p>
-          <p class="hint">Local mode · no baseline file loaded</p>
-        </article>
-      </div>`;
-    const sceneRows = report.scenarios
-      .map(
-        (s) => `<tr>
-          <td>${esc(s.name)}</td>
-          <td>${esc(fmtRate(s.passRate))}</td>
-          <td>${s.flaky ? '<span class="badge fail">flaky</span>' : '<span class="badge">stable</span>'}</td>
-          <td>${s.passedRuns}/${s.scoredRuns}</td>
-          <td>${s.failedRuns}</td>
-        </tr>`,
-      )
-      .join('');
-    const callRows = report.scenarios
-      .flatMap((s) =>
-        s.calls.map(
-          (c) => `<tr>
-            <td><a href="/dashboard/calls/${encodeURIComponent(c.callId)}?suite=${encodeURIComponent(id)}">${esc(c.callId.slice(0, 8))}</a></td>
-            <td>${esc(s.name)}</td>
-            <td><span class="badge ${esc(c.verdict)}">${esc(c.verdict)}</span></td>
-            <td>${esc(fmtMs(c.durationMs))}</td>
-            <td>${esc(c.failure?.message ?? 'ok')}</td>
-          </tr>`,
-        ),
-      )
-      .join('');
-    reply.type('text/html').send(
-      page({
-        title: id,
-        nav: 'runs',
-        body: `
-          <p class="kicker">Suite scorecard</p>
-          <h1>${esc(id)}</h1>
-          <p class="lede">Generated ${esc(report.summary.generatedAt)}. ${report.summary.calls} calls across ${report.summary.scenarios} scenarios.</p>
-          ${kpis}
-          <section class="panel">
-            <div class="panel-hd"><h2>Scenarios</h2></div>
-            <table class="grid"><thead><tr><th>Scenario</th><th>Pass rate</th><th>Flaky</th><th>Passed</th><th>Failed</th></tr></thead><tbody>${sceneRows}</tbody></table>
-          </section>
-          <section class="panel stack">
-            <div class="panel-hd"><h2>Per-call rows</h2></div>
-            <table class="grid"><thead><tr><th>Call</th><th>Scenario</th><th>Verdict</th><th>Duration</th><th>Detail</th></tr></thead><tbody>${callRows}</tbody></table>
-          </section>`,
-      }),
-    );
+    const filterRaw = (req.query as { filter?: string }).filter;
+    const filter = filterRaw === 'failed' || filterRaw === 'flaky' ? filterRaw : 'all';
+    reply.type('text/html').send(page({ title: id, nav: 'runs', body: renderSuiteBody(id, report, filter) }));
   });
 
   app.get('/dashboard/calls/:id', async (req, reply) => {
@@ -152,53 +85,7 @@ export async function registerDashboard(app: FastifyInstance, opts: DashboardOpt
       reply.code(404).type('text/html').send(page({ title: 'Missing call', nav: 'runs', body: `<h1>Call not found</h1>` }));
       return;
     }
-    const dur = call.durationMs ?? Math.max(1000, call.timeline.at(-1)?.endMs ?? 4000);
-    const segs = call.timeline
-      .map((s) => {
-        const left = (s.startMs / dur) * 100;
-        const width = Math.max(1, ((s.endMs - s.startMs) / dur) * 100);
-        return `<span class="tl-seg ${s.kind}" style="left:${left}%;width:${width}%"></span>`;
-      })
-      .join('');
-    const lines = call.transcript
-      .map((l) => {
-        const hit = call.failure?.transcriptLines?.some((e) => e.text === l.text);
-        return `<li class="${hit ? 'hit' : ''}"><span class="t">${esc(fmtMs(l.t_ms))}</span><span class="who ${esc(l.speaker)}">${esc(l.speaker)}</span><span>${esc(l.text)}</span></li>`;
-      })
-      .join('');
-    const judgePass = call.judge?.pass;
-    reply.type('text/html').send(
-      page({
-        title: `Call ${id}`,
-        nav: 'runs',
-        body: `
-          <p class="kicker">Call inspection</p>
-          <h1>${esc(call.scenario ?? id)}</h1>
-          <p class="lede">${call.verdict ? `<span class="badge ${esc(call.verdict)}">${esc(call.verdict)}</span>` : ''}
-            Duration ${esc(fmtMs(call.durationMs))} · TTFW ${esc(fmtMs(call.ttfwMs))}</p>
-          <div class="two">
-            <section class="panel">
-              <div class="panel-hd"><h2>Audio</h2><span class="kicker">inbound</span></div>
-              <div class="panel-bd" style="padding:16px 24px 24px">
-                ${call.wavHref ? `<audio controls src="${esc(call.wavHref)}"></audio>` : `<p class="lede">No WAV captured for this row (text-only suite run).</p>`}
-                <div class="timeline" aria-hidden="true">${segs}</div>
-                <div class="tl-legend"><span><i class="s"></i>Speech</span><span><i class="q"></i>Silence / drop</span></div>
-              </div>
-            </section>
-            <section class="panel">
-              <div class="panel-hd"><h2>Judge</h2></div>
-              <div class="reason ${judgePass === false ? 'bad' : ''}">
-                <h3>${judgePass === undefined ? 'No judge file' : judgePass ? 'Pass' : 'Fail'}</h3>
-                <p>${esc(call.judge?.reason ?? call.failure?.message ?? 'No behavioural failure recorded.')}</p>
-              </div>
-            </section>
-          </div>
-          <section class="panel stack">
-            <div class="panel-hd"><h2>Transcript</h2><span class="kicker">highlighted evidence in lime wash</span></div>
-            <ul class="transcript">${lines || '<li><span></span><span></span><span>No transcript lines.</span></li>'}</ul>
-          </section>`,
-      }),
-    );
+    reply.type('text/html').send(page({ title: `Call ${id}`, nav: 'runs', body: renderCallBody(id, call) }));
   });
 
   app.get('/dashboard/media/:callId/:file', async (req, reply) => {
@@ -379,10 +266,3 @@ function resolveMedia(runsDir: string, callId: string, file: string): string | u
 }
 
 
-function statusBadge(r: { passRate: number | null; failed: number }): string {
-  if (r.failed > 0 || (r.passRate !== null && r.passRate < 1)) {
-    return `<span class="badge fail">${r.failed ? `${r.failed} failed` : 'failed'}</span>`;
-  }
-  if (r.passRate === null) return `<span class="badge">no score</span>`;
-  return `<span class="badge pass">clean</span>`;
-}

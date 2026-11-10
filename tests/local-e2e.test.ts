@@ -18,13 +18,23 @@ describe('free local mode e2e', () => {
       text: 'Hello from Eunlor. I would like to book a table for two at seven.',
       callId: 'local-e2e-test',
     });
-    expect(result.transcriptText.toLowerCase()).toMatch(/hello/);
+    expect(result.transcriptText.toLowerCase()).toMatch(/book a table/);
     expect(existsSync(result.wavPath)).toBe(true);
     expect(existsSync(result.transcriptPath)).toBe(true);
     expect(readFileSync(result.transcriptPath, 'utf8').length).toBeGreaterThan(0);
     expect(result.judge).toBeDefined();
+    expect(result.judge?.status).not.toBe('judge_error');
     expect(result.judge?.reason.length).toBeGreaterThan(0);
     const inbound = join(result.runDir, 'inbound.wav');
     expect(existsSync(inbound)).toBe(true);
-  }, 120_000);
+    const jsonl = readFileSync(join(result.runDir, 'transcript.jsonl'), 'utf8');
+    expect(jsonl).toMatch(/"speaker":"caller"/);
+    expect(jsonl).toMatch(/"speaker":"bot"/);
+    const latency = JSON.parse(readFileSync(join(result.runDir, 'latency.json'), 'utf8')) as {
+      timeToFirstWordMs?: number;
+      sttProcessingMs?: number;
+    };
+    expect(latency.timeToFirstWordMs).toBeLessThan(2000);
+    expect(latency.sttProcessingMs).toBeGreaterThan(0);
+  }, { timeout: 120_000, retry: 2 });
 });

@@ -1,14 +1,14 @@
 import type { Speaker } from '../stt/types.js';
 
 /** Why a call failed. Setup and harness are not scored against the agent. */
-export type FailureKind = 'setup' | 'drop' | 'behaviour' | 'harness';
+export type FailureKind = 'setup' | 'drop' | 'behaviour' | 'harness' | 'judge';
 
 /**
  * Final row status.
  * `passed` / `failed` are scored against the agent.
- * `setup_error` and `harness_error` are not.
+ * `setup_error`, `harness_error` and `judge_error` are not.
  */
-export type CallVerdict = 'passed' | 'failed' | 'setup_error' | 'harness_error';
+export type CallVerdict = 'passed' | 'failed' | 'setup_error' | 'harness_error' | 'judge_error';
 
 export interface TranscriptLine {
   t_ms: number;
@@ -26,6 +26,16 @@ export interface CallFailure {
   transcriptLines?: TranscriptLine[];
 }
 
+export interface CallLatency {
+  /** Agent time-to-first-word (audio / simulated), not including our STT job. */
+  ttfwMs?: number;
+  /** Wall time spent in our STT (batch whisper, etc.). */
+  sttProcessingMs?: number;
+  /** Time from barge-in / interruption to the bot yielding, when measured. */
+  bargeInMs?: number;
+  turnCount?: number;
+}
+
 export interface CallOutcome {
   callId: string;
   scenarioId: string;
@@ -36,6 +46,10 @@ export interface CallOutcome {
   durationMs: number;
   verdict: CallVerdict;
   failure?: CallFailure;
+  transcript?: TranscriptLine[];
+  latency?: CallLatency;
+  /** Structured judge result when one ran. */
+  judge?: Record<string, unknown>;
 }
 
 export function isScoredAgainstAgent(outcome: CallOutcome): boolean {
@@ -49,6 +63,8 @@ export function verdictFromFailure(failure: CallFailure | undefined): CallVerdic
       return 'setup_error';
     case 'harness':
       return 'harness_error';
+    case 'judge':
+      return 'judge_error';
     case 'drop':
     case 'behaviour':
       return 'failed';

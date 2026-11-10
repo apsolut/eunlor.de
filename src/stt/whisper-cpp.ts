@@ -100,15 +100,25 @@ class WhisperCppSttStream extends EventEmitter implements SttStream {
     if (this.closed) return;
     this.closed = true;
     try {
-      const text = await transcribeWhisperCpp(Buffer.concat(this.chunks), this.streamOpts, this.opts);
+      const audio = Buffer.concat(this.chunks);
+      const inRate = this.streamOpts.sampleRate ?? 8000;
+      const samples =
+        this.streamOpts.encoding === 'linear16' ? Math.floor(audio.byteLength / 2) : audio.byteLength;
+      const audioDurationMs = Math.round((samples / inRate) * 1000);
+      const started = Date.now();
+      const text = await transcribeWhisperCpp(audio, this.streamOpts, this.opts);
+      const sttProcessingMs = Date.now() - started;
       if (text) {
         const ev: TranscriptEvent = {
           callId: this.streamOpts.callId,
           speaker: this.streamOpts.speaker ?? 'bot',
           text,
           isFinal: true,
-          t_ms: Date.now() - this.streamOpts.callStartMs,
+          // Audio-relative end of the clip, not wall-clock (which included STT).
+          t_ms: audioDurationMs,
           ts: new Date().toISOString(),
+          sttProcessingMs,
+          audioDurationMs,
         };
         this.emit('transcript', ev);
       }

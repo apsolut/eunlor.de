@@ -1,7 +1,9 @@
 import { randomUUID } from 'node:crypto';
 import {
   type CallFailure,
+  type CallLatency,
   type CallOutcome,
+  type TranscriptLine,
   failureFromError,
   isScoredAgainstAgent,
   SetupError,
@@ -16,11 +18,19 @@ export interface ScenarioSpec {
   runs?: number;
 }
 
+export interface CallExecution {
+  failure?: CallFailure;
+  durationMs?: number;
+  transcript?: TranscriptLine[];
+  latency?: CallLatency;
+  judge?: Record<string, unknown>;
+}
+
 export type CallExecutor = (ctx: {
   scenario: ScenarioSpec;
   runIndex: number;
   callId: string;
-}) => Promise<CallFailure | void>;
+}) => Promise<CallFailure | CallExecution | void>;
 
 export interface ScenarioRunOptions {
   /** Default 3. */
@@ -44,6 +54,7 @@ export interface ScenarioResult {
   failedRuns: number;
   setupErrors: number;
   harnessErrors: number;
+  judgeErrors: number;
   /** True when some scored runs passed and some failed. */
   flaky: boolean;
 }
@@ -63,6 +74,7 @@ export async function runScenario(
     const callId = newCallId();
     let attempts = 1;
     let failure: CallFailure | undefined;
+    let extras: CallExecution = {};
     try {
       const retried = await retrySetup(
         async () => {
@@ -76,7 +88,9 @@ export async function runScenario(
         },
       );
       attempts = retried.attempts;
-      failure = retried.value ?? undefined;
+      const execution = normalizeExecution(retried.value);
+      failure = execution.failure;
+      extras = execution;
     } catch (err) {
       failure = err instanceof SetupError ? failureFromError(err) : failureFromError(err);
       if (err instanceof SetupError) {
@@ -84,6 +98,7 @@ export async function runScenario(
       }
     }
     const ended = now();
+    const wall = Math.max(0, ended.getTime() - started.getTime());
     calls.push({
       callId,
       scenarioId: scenario.id,
@@ -91,9 +106,12 @@ export async function runScenario(
       attempt: attempts,
       startedAt: started.toISOString(),
       endedAt: ended.toISOString(),
-      durationMs: Math.max(0, ended.getTime() - started.getTime()),
+      durationMs: extras.durationMs ?? wall,
       verdict: verdictFromFailure(failure),
       failure,
+      transcript: extras.transcript,
+      latency: extras.latency,
+      judge: extras.judge,
     });
   }
 
@@ -110,6 +128,7 @@ export function summariseScenario(
   const failedRuns = scored.filter((c) => c.verdict === 'failed').length;
   const setupErrors = calls.filter((c) => c.verdict === 'setup_error').length;
   const harnessErrors = calls.filter((c) => c.verdict === 'harness_error').length;
+  const judgeErrors = calls.filter((c) => c.verdict === 'judge_error').length;
   const scoredRuns = scored.length;
   const passRate = scoredRuns === 0 ? null : passedRuns / scoredRuns;
   const flaky = passedRuns > 0 && failedRuns > 0;
@@ -124,6 +143,7 @@ export function summariseScenario(
     failedRuns,
     setupErrors,
     harnessErrors,
+    judgeErrors,
     flaky,
   };
 }
@@ -131,4 +151,16 @@ export function summariseScenario(
 export function clampRuns(n: number): number {
   if (!Number.isFinite(n)) return 3;
   return Math.min(5, Math.max(3, Math.round(n)));
+}
+
+function normalizeExecution(value: CallFailure | CallExecution | void): CallExecution {
+  if (value === undefined || value === null) return {};
+  if (typeof value === 'object' && 'kind' in value && isFailureKind((value as CallFailure).kind)) {
+    return { failure: value as CallFailure };
+  }
+  return value as CallExecution;
+}
+
+function isFailureKind(kind: unknown): boolean {
+  return kind === 'setup' || kind === 'drop' || kind === 'behaviour' || kind === 'harness' || kind === 'judge';
 }

@@ -37,6 +37,12 @@ export function gateAgainstBaseline(
       reason: `harness crashed on ${report.summary.harnessErrors} call(s)`,
     });
   }
+  if ((report.summary.judgeErrors ?? 0) > 0) {
+    failures.push({
+      scenarioId: '*',
+      reason: `judge error on ${report.summary.judgeErrors} call(s)`,
+    });
+  }
 
   for (const scenario of report.scenarios) {
     const prev = baseline.scenarios[scenario.scenarioId];

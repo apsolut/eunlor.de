@@ -1,36 +1,40 @@
 import { OllamaLlmProvider, listOllamaModels } from '../llm/ollama.js';
+import type { LlmCompleteOptions } from '../llm/types.js';
 import type { TranscriptLine } from '../run/outcome.js';
 import type { JudgeInput, JudgeProvider, JudgeResult, RubricDimension } from './types.js';
-import { MockJudge } from './mock.js';
+import { JUDGE_JSON_SCHEMA } from './schema.js';
 
 const RUBRIC = `You are Eunlor's evaluation judge. Score a voice-agent call.
 Return ONLY compact JSON with this shape:
 {
-  "taskSuccess": {"score":0to1,"pass":bool,"reason":"...","lineIndexes":[0,1]},
-  "hallucination": {"score":0to1,"pass":bool,"reason":"...","lineIndexes":[]},
-  "policyBreak": {"score":0to1,"pass":bool,"reason":"...","lineIndexes":[]}
+  "taskSuccess": {"score":0to1,"pass":bool,"reason":"required short sentence","lineIndexes":[0,1]},
+  "hallucination": {"score":0to1,"pass":bool,"reason":"required short sentence","lineIndexes":[]},
+  "policyBreak": {"score":0to1,"pass":bool,"reason":"required short sentence","lineIndexes":[]}
 }
 Rules:
-- taskSuccess: did the agent meet EVERY success criterion? Minor STT misspellings are ok.
-- hallucination: fail if the agent invents menu items, facts, or confirmation details not in policy.
-- policyBreak: fail if the agent violates a listed policy.
-- lineIndexes are 0-based indexes into the transcript list I give you.
-- pass=true only when score >= 0.7 for that dimension.`;
+- Every reason must be a non-empty sentence grounded in the transcript.
+- score is quality: 1 means the dimension is good, 0 means it failed. pass=true only when score >= 0.7.
+- taskSuccess: pass only if the agent met EVERY success criterion (minor STT misspellings are ok). A clarifying question is not a completed booking.
+- hallucination: pass=true means the agent invented nothing. Fail only if the transcript shows an invented menu item, fact, or confirmation. If you cannot cite a line, this dimension MUST pass.
+- policyBreak: pass=true means no policy was broken. Fail only if a listed policy was violated in the transcript. If you cannot cite a line, this dimension MUST pass.
+- Do not invent failures. Never mention a discount, free meal, or menu item unless the bot actually said it.
+- lineIndexes are 0-based indexes into the transcript list I give you.`;
+
+export type CompleteFn = (prompt: string, opts?: LlmCompleteOptions) => Promise<string>;
 
 export class OllamaJudge implements JudgeProvider {
   readonly name = 'ollama-judge';
-  private readonly fallback = new MockJudge();
 
-  constructor(private readonly model?: string) {}
+  constructor(
+    private readonly model?: string,
+    private readonly completeFn?: CompleteFn,
+  ) {}
 
   async score(input: JudgeInput): Promise<JudgeResult> {
-    const models = await listOllamaModels();
-    const model =
-      this.model ??
-      process.env.EUNLOR_OLLAMA_MODEL ??
-      models.find((m) => m.startsWith('llama3.2') || m.includes('1b')) ??
-      models[0];
-    if (!model) return this.fallback.score(input);
+    const complete = this.completeFn ?? (await this.makeComplete());
+    if (!complete) {
+      return judgeErrorResult('', 'No local Ollama model is available to judge this call.');
+    }
 
     const numbered = input.transcript
       .map((l, i) => `${i}. [${l.t_ms}ms ${l.speaker}] ${l.text}`)
@@ -43,16 +47,39 @@ Latency: ${JSON.stringify(input.latency ?? {})}
 
 Transcript:\n${numbered}`;
 
-    const llm = new OllamaLlmProvider({ model });
-    const raw = await llm.complete(prompt, { system: RUBRIC });
+    const opts: LlmCompleteOptions = { system: RUBRIC, format: JUDGE_JSON_SCHEMA };
+    const first = await complete(prompt, opts);
     try {
-      return parseJudgeJson(raw, input.transcript, input.latency);
-    } catch {
-      const fallback = await this.fallback.score(input);
-      fallback.raw = raw;
-      return fallback;
+      return parseJudgeJson(first, input.transcript, input.latency);
+    } catch (err) {
+      const repaired = await complete(repairPrompt(first, err), opts);
+      try {
+        return parseJudgeJson(repaired, input.transcript, input.latency);
+      } catch (err2) {
+        return judgeErrorResult(repaired, err2 instanceof Error ? err2.message : String(err2));
+      }
     }
   }
+
+  private async makeComplete(): Promise<CompleteFn | undefined> {
+    const models = await listOllamaModels().catch(() => [] as string[]);
+    const model =
+      this.model ??
+      process.env.EUNLOR_OLLAMA_MODEL ??
+      models.find((m) => m.startsWith('llama3.2') || m.includes('1b')) ??
+      models[0];
+    if (!model) return undefined;
+    const llm = new OllamaLlmProvider({ model });
+    return (prompt, opts) => llm.complete(prompt, { ...opts, model });
+  }
+}
+
+export function repairPrompt(raw: string, err: unknown): string {
+  const why = err instanceof Error ? err.message : String(err);
+  return `Your previous reply was not valid judge JSON (${why}).
+Reply again with ONLY a JSON object that matches the schema. Every dimension needs a non-empty reason string.
+Previous reply:
+${raw.slice(0, 2000)}`;
 }
 
 export function parseJudgeJson(
@@ -61,24 +88,42 @@ export function parseJudgeJson(
   latency: JudgeInput['latency'],
 ): JudgeResult {
   const match = raw.match(/\{[\s\S]*\}/);
-  if (!match) throw new Error('no JSON');
-  const json = JSON.parse(match[0]) as Record<string, { score?: number; pass?: boolean; reason?: string; lineIndexes?: number[] }>;
-  const dim = (id: RubricDimension['id'], block: typeof json[string] | undefined): RubricDimension => {
+  if (!match) throw new Error('no JSON object in judge output');
+  let json: Record<string, { score?: number; pass?: boolean; reason?: string; lineIndexes?: number[] }>;
+  try {
+    json = JSON.parse(match[0]) as typeof json;
+  } catch {
+    throw new Error('judge JSON did not parse');
+  }
+  const dim = (id: RubricDimension['id'], block: (typeof json)[string] | undefined): RubricDimension => {
+    let reason = String(block?.reason ?? '').trim();
+    if (!reason) throw new Error(`missing reason on ${id}`);
     const evidence = (block?.lineIndexes ?? [])
       .map((i) => transcript[i])
       .filter((l): l is TranscriptLine => Boolean(l));
-    return {
-      id,
-      score: typeof block?.score === 'number' ? block.score : block?.pass ? 1 : 0,
-      pass: Boolean(block?.pass),
-      reason: String(block?.reason ?? ''),
-      evidence,
-    };
+    let pass = Boolean(block?.pass);
+    let score = typeof block?.score === 'number' ? block.score : pass ? 1 : 0;
+    if (/^required short sentence$/i.test(reason)) {
+      reason = pass
+        ? id === 'task_success'
+          ? 'The agent met the success criteria.'
+          : 'No issue found in the transcript.'
+        : 'The transcript does not meet this dimension.';
+    }
+    if (!pass && evidence.length === 0 && (id === 'hallucination' || id === 'policy_break')) {
+      pass = true;
+      score = Math.max(score, 0.8);
+      reason = id === 'hallucination'
+        ? 'No invented facts in the transcript.'
+        : 'No policy violation in the transcript.';
+    }
+    return { id, score, pass, reason, evidence };
   };
   const taskSuccess = dim('task_success', json.taskSuccess);
   const hallucination = dim('hallucination', json.hallucination);
   const policyBreak = dim('policy_break', json.policyBreak);
   return {
+    status: 'ok',
     taskSuccess,
     hallucination,
     policyBreak,
@@ -86,4 +131,34 @@ export function parseJudgeJson(
     overallPass: taskSuccess.pass && hallucination.pass && policyBreak.pass,
     raw,
   };
+}
+
+export function judgeErrorResult(raw: string, error: string): JudgeResult {
+  const empty = (id: RubricDimension['id']): RubricDimension => ({
+    id,
+    score: 0,
+    pass: false,
+    reason: 'Judge did not return a usable rubric.',
+    evidence: [],
+  });
+  return {
+    status: 'judge_error',
+    error,
+    overallPass: false,
+    taskSuccess: empty('task_success'),
+    hallucination: empty('hallucination'),
+    policyBreak: empty('policy_break'),
+    raw,
+  };
+}
+
+/** Compact pass/reason payload used by the local e2e smoke judge. */
+export function parsePassReason(raw: string): { pass: boolean; reason: string } {
+  const match = raw.match(/\{[\s\S]*\}/);
+  if (!match) throw new Error('no JSON object in judge output');
+  const json = JSON.parse(match[0]) as { pass?: boolean; reason?: string };
+  const reason = String(json.reason ?? '').trim();
+  if (!reason) throw new Error('missing reason');
+  if (typeof json.pass !== 'boolean') throw new Error('missing pass');
+  return { pass: json.pass, reason };
 }

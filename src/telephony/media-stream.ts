@@ -173,11 +173,13 @@ export class MediaStreamHandler {
 
     stt.on('transcript', (ev: TranscriptEvent) => {
       sink.push(ev);
+      if (ev.sttProcessingMs !== undefined) latency.noteSttProcessing(ev.sttProcessingMs);
       if (ev.speaker === 'bot' || ev.speaker === 'unknown') {
         const sample = latency.markBotTranscript(ev.t_ms);
         if (sample) {
+          if (ev.sttProcessingMs !== undefined) sample.sttProcessingMs = ev.sttProcessingMs;
           console.log(
-            `[latency] time-to-first-word=${sample.timeToFirstWordMs}ms (callId=${callId})`,
+            `[latency] agent-ttfw=${sample.timeToFirstWordMs}ms stt=${sample.sttProcessingMs ?? 'n/a'}ms (callId=${callId})`,
           );
           writeFileSync(
             join(sink.getRunDir(), 'latency.json'),
@@ -187,6 +189,13 @@ export class MediaStreamHandler {
       }
       if (ev.speaker === 'caller' && ev.isFinal) {
         latency.markCallerUtteranceEnd(ev.t_ms);
+        const sample = latency.getSample();
+        if (sample || ev.sttProcessingMs !== undefined) {
+          writeFileSync(
+            join(sink.getRunDir(), 'latency.json'),
+            JSON.stringify(latency.getSample() ?? { callId, sttProcessingMs: ev.sttProcessingMs }, null, 2),
+          );
+        }
       }
     });
 

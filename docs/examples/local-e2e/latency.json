@@ -1,0 +1,8 @@
+{
+  "callId": "local-e2e-test",
+  "timeToFirstWordMs": 420,
+  "sttProcessingMs": 843,
+  "audioDurationMs": 4053,
+  "firstBotWordMs": 4473,
+  "callerUtteranceEndMs": 4053
+}

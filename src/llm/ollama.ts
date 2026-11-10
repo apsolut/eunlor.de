@@ -42,7 +42,7 @@ export class OllamaLlmProvider implements LlmProvider {
     const res = await fetch(`${ollamaBaseUrl(this.opts)}/api/chat`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ model, messages, stream: false }),
+      body: JSON.stringify({ model, messages, stream: false, format: completeOpts.format ?? undefined }),
     });
     if (!res.ok) {
       throw new Error(`Ollama HTTP ${res.status}: ${(await res.text()).slice(0, 200)}`);

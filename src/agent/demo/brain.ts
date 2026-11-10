@@ -110,6 +110,9 @@ function maybeBookFromHistory(text: string): string | undefined {
 }
 
 function parseParty(t: string): number | undefined {
+  // Whisper often hears "for two" as "4-2" or "for-2".
+  const sttFor = t.match(/\b(?:4-2|for-?2)\b/);
+  if (sttFor) return 2;
   const m = t.match(/\b(two|three|four|five|2|3|4|5)\b/);
   if (!m) return undefined;
   const map: Record<string, number> = { two: 2, three: 3, four: 4, five: 5, '2': 2, '3': 3, '4': 4, '5': 5 };
@@ -121,7 +124,7 @@ function parseTime(t: string): { hour: number; label: string } | undefined {
   if (/6:30|18:30|six thirty/.test(t)) return { hour: 18, label: '6:30 PM' };
   if (/\bnine\b|9 pm|21:00/.test(t)) return { hour: 21, label: '9 PM' };
   if (/\beight\b|8 pm|20:00/.test(t)) return { hour: 20, label: '8 PM' };
-  if (/\bseven\b|7 pm|19:00|19 uhr/.test(t)) return { hour: 19, label: '7 PM' };
+  if (/\bseven\b|7 pm|19:00|19 uhr|\bat 7\b/.test(t)) return { hour: 19, label: '7 PM' };
   if (/\bsix\b|6 pm|18:00/.test(t)) return { hour: 18, label: '6 PM' };
   if (/three in the morning|3 am|03:00/.test(t)) return { hour: 3, label: '3 AM' };
   return undefined;

@@ -1,0 +1,2 @@
+{"callId":"local-e2e-test","t_ms":608,"speaker":"caller","text":"Hello from Eunlor. I would like to book a table for two at seven.","isFinal":true,"ts":"2026-11-10T01:07:33.138Z"}
+{"callId":"local-e2e-test","t_ms":4473,"speaker":"bot","text":"You're booked for 2 at 7 PM. Confirmation BOOK-1001.","isFinal":true,"ts":"2026-11-10T01:07:33.138Z"}

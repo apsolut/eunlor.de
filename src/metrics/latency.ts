@@ -9,14 +9,17 @@ export interface LatencySample {
   callerUtteranceEndMs: number;
   /** ms from call start of first bot transcript (interim or final) */
   firstBotWordMs: number;
-  /** firstBotWordMs - callerUtteranceEndMs */
+  /** firstBotWordMs - callerUtteranceEndMs (agent, not STT job time) */
   timeToFirstWordMs: number;
+  /** Wall time spent in our STT, when known. */
+  sttProcessingMs?: number;
 }
 
 export class LatencyTracker {
   private callerUtteranceEndMs: number | null = null;
   private firstBotWordMs: number | null = null;
   private sample: LatencySample | null = null;
+  private pendingSttMs: number | undefined;
 
   constructor(private readonly callId: string) {}
 
@@ -39,7 +42,14 @@ export class LatencyTracker {
       callerUtteranceEndMs: this.callerUtteranceEndMs,
       firstBotWordMs: t_ms,
       timeToFirstWordMs: t_ms - this.callerUtteranceEndMs,
+      sttProcessingMs: this.pendingSttMs,
     };
+    return this.sample;
+  }
+
+  noteSttProcessing(ms: number): LatencySample | null {
+    this.pendingSttMs = ms;
+    if (this.sample) this.sample.sttProcessingMs = ms;
     return this.sample;
   }
 

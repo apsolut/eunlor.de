@@ -5,11 +5,11 @@ import type { SuiteReport } from './types.js';
 export function reportToJunit(report: SuiteReport): string {
   const tests = report.summary.calls;
   const failures = report.summary.failed;
-  const errors = report.summary.setupErrors + report.summary.harnessErrors;
+  const errors = report.summary.setupErrors + report.summary.harnessErrors + (report.summary.judgeErrors ?? 0);
   const suites = report.scenarios
     .map((s) => {
       const cases = s.calls.map((c) => testCaseXml(s.name, c)).join('\n');
-      return `  <testsuite name="${esc(s.scenarioId)}" tests="${s.calls.length}" failures="${s.failedRuns}" errors="${s.setupErrors + s.harnessErrors}" time="${totalSeconds(s.calls)}">\n${cases}\n  </testsuite>`;
+      return `  <testsuite name="${esc(s.scenarioId)}" tests="${s.calls.length}" failures="${s.failedRuns}" errors="${s.setupErrors + s.harnessErrors + s.judgeErrors}" time="${totalSeconds(s.calls)}">\n${cases}\n  </testsuite>`;
     })
     .join('\n');
   return `<?xml version="1.0" encoding="UTF-8"?>\n<testsuites name="eunlor" tests="${tests}" failures="${failures}" errors="${errors}">\n${suites}\n</testsuites>\n`;
@@ -27,7 +27,7 @@ function testCaseXml(scenarioName: string, call: CallOutcome): string {
     return `${open} />`;
   }
   const body =
-    call.failure.kind === 'setup' || call.failure.kind === 'harness'
+    call.failure.kind === 'setup' || call.failure.kind === 'harness' || call.failure.kind === 'judge'
       ? `      <error type="${esc(call.failure.kind)}" message="${esc(call.failure.message)}">${esc(errorBody(call))}</error>`
       : `      <failure type="${esc(call.failure.kind)}" message="${esc(call.failure.message)}">${esc(errorBody(call))}</failure>`;
   return `${open}>\n${body}\n    </testcase>`;

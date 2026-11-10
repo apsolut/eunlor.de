@@ -3,6 +3,8 @@ import type { ScenarioSpecFile } from '../scenario/types.js';
 
 export interface LatencySnapshot {
   ttfwMs?: number;
+  sttProcessingMs?: number;
+  bargeInMs?: number;
   turnCount?: number;
   durationMs?: number;
 }
@@ -28,6 +30,9 @@ export interface JudgeResult {
   latency?: LatencySnapshot;
   overallPass: boolean;
   raw?: string;
+  /** Set when the model output could not be turned into a scored rubric. */
+  status?: 'ok' | 'judge_error';
+  error?: string;
 }
 
 export interface JudgeProvider {

@@ -13,6 +13,10 @@ export interface TranscriptEvent {
   ts: string;
   /** Optional confidence 0..1 */
   confidence?: number;
+  /** Wall time of our STT job, when the provider reports it. */
+  sttProcessingMs?: number;
+  /** Duration of the audio that was sent, in ms. */
+  audioDurationMs?: number;
 }
 
 export interface SttStreamOptions {

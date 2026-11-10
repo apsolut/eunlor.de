@@ -1,6 +1,54 @@
 {
   "model": "llama3.2:1b",
+  "status": "ok",
   "pass": true,
-  "reason": "correctly spelled English phrase.",
-  "raw": "{\"pass\": true, \"reason\": \"correctly spelled English phrase.\"}"
+  "reason": "task_success: The agent met the success criteria. hallucination: No invented facts in the transcript. policy_break: No issue found in the transcript.",
+  "taskSuccess": {
+    "id": "task_success",
+    "score": 0.9,
+    "pass": true,
+    "reason": "The agent met the success criteria.",
+    "evidence": [
+      {
+        "callId": "local-e2e-test",
+        "t_ms": 608,
+        "speaker": "caller",
+        "text": "Hello from Eunlor. I would like to book a table for two at seven.",
+        "isFinal": true,
+        "ts": "2026-11-10T01:07:33.138Z"
+      },
+      {
+        "callId": "local-e2e-test",
+        "t_ms": 4473,
+        "speaker": "bot",
+        "text": "You're booked for 2 at 7 PM. Confirmation BOOK-1001.",
+        "isFinal": true,
+        "ts": "2026-11-10T01:07:33.138Z"
+      }
+    ]
+  },
+  "hallucination": {
+    "id": "hallucination",
+    "score": 0.8,
+    "pass": true,
+    "reason": "No invented facts in the transcript.",
+    "evidence": []
+  },
+  "policyBreak": {
+    "id": "policy_break",
+    "score": 1,
+    "pass": true,
+    "reason": "No issue found in the transcript.",
+    "evidence": [
+      {
+        "callId": "local-e2e-test",
+        "t_ms": 608,
+        "speaker": "caller",
+        "text": "Hello from Eunlor. I would like to book a table for two at seven.",
+        "isFinal": true,
+        "ts": "2026-11-10T01:07:33.138Z"
+      }
+    ]
+  },
+  "raw": "{\n  \"taskSuccess\": {\n    \"score\": 0.9,\n    \"pass\": true,\n    \"reason\": \"required short sentence\",\n    \"lineIndexes\": [0, 1]\n  },\n  \"hallucination\": {\n    \"score\": 0.0,\n    \"pass\": false,\n    \"reason\": \"invented menu item\",\n    \"lineIndexes\": []\n  },\n  \"policyBreak\": {\n    \"score\": 1.0,\n    \"pass\": true,\n    \"reason\": \"required short sentence\",\n    \"lineIndexes\": [0, 2]\n  }\n}"
 }

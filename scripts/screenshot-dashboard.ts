@@ -31,6 +31,7 @@ async function main() {
   const hrefs = await page.$$eval('table.grid a', (as) => as.map((a) => (a as HTMLAnchorElement).getAttribute('href') || ''));
   const suite = hrefs.find((h) => h.includes('/dashboard/runs/'));
   const richCall =
+    hrefs.find((h) => /\/calls\/local-e2e$/.test(h)) ??
     hrefs.find((h) => /local-e2e/.test(h)) ??
     hrefs.find((h) => h.includes('/dashboard/calls/'));
   if (suite) routes[1] = { name: 'suite', path: suite };
