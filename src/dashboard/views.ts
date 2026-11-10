@@ -382,7 +382,7 @@ export function overviewPassRate(
   };
 }
 
-export function renderOverview(opts: { runs: RunListItem[]; scenarioCount: number; authOn: boolean }): string {
+export function renderOverview(opts: { runs: RunListItem[]; scenarioCount: number; authOn: boolean; tokenCount?: number }): string {
   const { runs, scenarioCount, authOn } = opts;
   const suites = runs.filter((r) => r.kind === 'suite');
   const overviewRate = overviewPassRate(suites);
@@ -407,7 +407,7 @@ export function renderOverview(opts: { runs: RunListItem[]; scenarioCount: numbe
     { done: scenarioCount > 0, text: 'Add or edit a scenario', href: '/dashboard/scenarios', hint: scenarioCount ? plural(scenarioCount, 'scenario') + ' on disk' : 'Open the editor' },
     { done: hasRuns, text: 'Run the first suite or seed a demo', href: '/dashboard/call-my-agent', hint: hasRuns ? 'Recent runs are below' : 'eunlor seed-demo or Call my agent' },
     { done: hasRuns, text: 'Connect a target and place a call', href: '/dashboard/call-my-agent', hint: 'Mock Harbour Leaf works with no keys' },
-    { done: authOn, text: 'Add API tokens for CI', href: '/dashboard/settings', hint: authOn ? 'Settings · personal access tokens' : 'Optional on loopback; required when you bind a public address' },
+    { done: authOn && (opts.tokenCount ?? 0) > 0, text: 'Add API tokens for CI', href: '/dashboard/settings', hint: authOn ? ((opts.tokenCount ?? 0) > 0 ? `${opts.tokenCount} token${opts.tokenCount === 1 ? '' : 's'} in Settings` : 'Create a token in Settings for CI uploads') : 'Optional on loopback; required when you bind a public address' },
   ];
   const items = checks
     .map((c) => `<li class="${c.done ? 'is-done' : ''}"><a href="${c.href}"><span class="box" aria-hidden="true"></span><span><strong>${esc(c.text)}</strong><span class="hint">${esc(c.hint)}</span></span></a></li>`)

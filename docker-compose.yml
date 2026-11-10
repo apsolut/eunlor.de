@@ -9,16 +9,18 @@ services:
       EUNLOR_MOCK: "1"
       EUNLOR_AUTH: "${EUNLOR_AUTH:-on}"
       AUTH_SECRET: "${AUTH_SECRET:-dev-only-change-me-before-any-public-bind-32}"
-      SIGNUP_MODE: "${SIGNUP_MODE:-open}"
+      SIGNUP_MODE: "${SIGNUP_MODE:-invite}"
       DATABASE_URL: "${DATABASE_URL:-}"
       GITHUB_CLIENT_ID: "${GITHUB_CLIENT_ID:-}"
       GITHUB_CLIENT_SECRET: "${GITHUB_CLIENT_SECRET:-}"
       TWILIO_AUTH_TOKEN: "${TWILIO_AUTH_TOKEN:-}"
+      EUNLOR_PORT: "${EUNLOR_PORT:-8080}"
+      # Published origin for cookies / Better Auth. Override for a tunnel or hostname.
+      PUBLIC_BASE_URL: "${PUBLIC_BASE_URL:-http://127.0.0.1:${EUNLOR_PORT:-8080}}"
       # Uncomment + fill for real calls (after provider research):
       # TWILIO_ACCOUNT_SID: ""
       # TWILIO_AUTH_TOKEN: ""
       # TWILIO_FROM_NUMBER: ""
-      # PUBLIC_BASE_URL: "https://your-tunnel.example"
       # DEEPGRAM_API_KEY: ""
     volumes:
       - ./runs:/app/runs

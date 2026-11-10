@@ -7,7 +7,7 @@ Eunlor is meant to run on a machine you control. SQLite is the default database.
 ```bash
 cp .env.example .env
 # Leave AUTH_SECRET empty and bind loopback:
-HOST=127.0.0.1 pnpm exec tsx src/cli/index.ts serve --mock --host 127.0.0.1
+HOST=127.0.0.1 pnpm eunlor serve --mock --host 127.0.0.1
 ```
 
 Open [http://127.0.0.1:8080/dashboard](http://127.0.0.1:8080/dashboard). Single-user mode with no login is allowed only on `127.0.0.1`, `localhost`, or `::1`. Binding `0.0.0.0` or a public interface without auth refuses to start.
@@ -82,14 +82,14 @@ docker compose --profile local up --build
 docker compose --profile caddy up --build   # also accepted as --profile https
 ```
 
-If Docker Engine is not installed on the machine, install it from https://docs.docker.com/engine/install/ and retry. Eunlor itself does not require Docker; `pnpm exec tsx src/cli/index.ts serve --mock --host 127.0.0.1` is enough for a local dashboard.
+If Docker Engine is not installed on the machine, install it from https://docs.docker.com/engine/install/ and retry. Eunlor itself does not require Docker; `pnpm eunlor serve --mock --host 127.0.0.1` is enough for a local dashboard.
 
-On a fresh clone, compose defaults `AUTH_SECRET` to a development placeholder and `SIGNUP_MODE=open`. Change both before any public bind.
+On a fresh clone, compose defaults `AUTH_SECRET` to a development placeholder and `SIGNUP_MODE=invite`. Change the secret before any public bind. `SIGNUP_MODE` in the environment always overrides a value previously saved in the database (Settings will say so). Set `SIGNUP_MODE=open` only if you intend public signup.
 
 ## Docker notes (verified 10 Nov 2026, Europe/Berlin)
 
-The published image is `node:24-bookworm-slim` because the auth store uses `node:sqlite`, which is not available in Node 20. The process runs as UID 1001 (`eunlor`). An entrypoint starts as root only long enough to `chown` bind-mounted `runs/` and `data/`, then drops privileges with `setpriv`.
+The published image is `node:24-bookworm-slim` because the auth store uses `node:sqlite`, which is not available in Node 20. The process runs as UID 1001 (`eunlor`). An entrypoint starts as root only long enough to `chmod a+rwX` bind-mounted `runs/` and `data/` (it does not chown them, so the host user can still write reports), then drops privileges with `setpriv`.
 
-`docker compose up --build` publishes `${EUNLOR_PORT:-8080}:8080`. If 8080 is already taken, set `EUNLOR_PORT=18080`. Local sidecars: `${OLLAMA_PORT:-11434}` and `${KOKORO_PORT:-8880}`. The `local` profile starts those sidecars; Ollama has no models until you run `scripts/setup-local.sh` or mount an existing `models/ollama` directory.
+`docker compose up --build` publishes `${EUNLOR_PORT:-8080}:8080`. If 8080 is already taken, set `EUNLOR_PORT=18080`. `PUBLIC_BASE_URL` defaults to `http://127.0.0.1:${EUNLOR_PORT}` so Better Auth trusts the published origin. Local sidecars: `${OLLAMA_PORT:-11434}` and `${KOKORO_PORT:-8880}`. The `local` profile starts those sidecars; Ollama has no models until you run `scripts/setup-local.sh` or mount an existing `models/ollama` directory.
 
 This box had no distro Docker packages (Debian apt mirrors returned 500). Docker Engine 29.9.3 and Compose 5.7.0 were installed from the official static binaries, and `dockerd` was started with `iptables` disabled (no iptables package). Port publish still works via `docker-proxy`.

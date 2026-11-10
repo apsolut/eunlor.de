@@ -10,7 +10,7 @@ import { passkey } from '@better-auth/passkey';
 import { apiKey } from '@better-auth/api-key';
 import { initKeyMeta } from './key-meta.js';
 import { Pool } from 'pg';
-import { parseSignupMode, signupStore, type SignupMode } from './policy.js';
+import { parseSignupMode, signupStore, effectiveSignupMode, resolvePublicBaseUrl, trustedOrigins, type SignupMode } from './policy.js';
 
 export interface InviteRow {
   id: string;
@@ -31,6 +31,7 @@ export interface AuthRuntime {
   getSignupMode(): SignupMode;
   setSignupMode(mode: SignupMode): void;
   userCount(): number;
+  apiKeyCount(): number;
   createInvite(opts?: { email?: string; createdBy?: string; ttlHours?: number }): { id: string; token: string; expiresAt: string };
   consumeInvite(token: string, email?: string): boolean;
   listInvites(): InviteRow[];
@@ -82,16 +83,16 @@ export async function createAuthRuntime(opts: CreateAuthOptions = {}): Promise<A
 
   const githubId = env.GITHUB_CLIENT_ID?.trim();
   const githubSecret = env.GITHUB_CLIENT_SECRET?.trim();
-  const baseURL = (opts.baseURL ?? env.PUBLIC_BASE_URL ?? 'http://127.0.0.1:8080').replace(/\/$/, '');
+  const baseURL = resolvePublicBaseUrl(env, opts.baseURL);
   const origin = new URL(baseURL).origin;
 
-  const settings = createSettingsAccess(() => sqlite, () => pool, kind, parseSignupMode(env.SIGNUP_MODE));
+  const settings = createSettingsAccess(() => sqlite, () => pool, kind, parseSignupMode(env.SIGNUP_MODE), env);
 
   const secure = origin.startsWith('https:');
   const authOptions = {
     secret,
     baseURL,
-    trustedOrigins: Array.from(new Set([origin, new URL(baseURL).origin, 'http://127.0.0.1:8080', 'http://localhost:8080'])),
+    trustedOrigins: trustedOrigins(baseURL, env),
     database,
     emailAndPassword: { enabled: true, maxSignInAttempts: 10 },
     session: {
@@ -156,6 +157,7 @@ export async function createAuthRuntime(opts: CreateAuthOptions = {}): Promise<A
     sqlite,
     pool,
     getSignupMode: () => settings.getSignupMode(),
+    apiKeyCount: () => settings.apiKeyCount(),
     setSignupMode: (mode) => settings.setSignupMode(mode),
     userCount: () => settings.userCount(),
     createInvite: (o) => settings.createInvite(o),
@@ -173,6 +175,7 @@ function createSettingsAccess(
   getPool: () => Pool | undefined,
   kind: 'sqlite' | 'postgres',
   defaultMode: SignupMode,
+  env: NodeJS.ProcessEnv = process.env,
 ) {
   const pgQuery = async (sql: string, params: unknown[] = []) => {
     const pool = getPool();
@@ -259,7 +262,17 @@ function createSettingsAccess(
     },
     getSignupMode(): SignupMode {
       if (kind === 'sqlite' && !hydrated) hydrateFromSqlite();
-      return modeCache;
+      return effectiveSignupMode(modeCache, env.SIGNUP_MODE);
+    },
+    apiKeyCount(): number {
+      const sqlite = getSqlite();
+      if (!sqlite) return 0;
+      try {
+        const c = sqlite.prepare('SELECT count(*) AS c FROM apikey').get() as { c?: number } | undefined;
+        return Number(c?.c ?? 0);
+      } catch {
+        return 0;
+      }
     },
     setSignupMode(mode: SignupMode) {
       modeCache = mode;

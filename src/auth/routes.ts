@@ -10,6 +10,16 @@ import { isLoopbackHost, signupStore } from './policy.js';
 import { rememberPrefix, touchKey, keyMeta } from './key-meta.js';
 import { fmtBerlin } from '../dashboard/format.js';
 
+const tokenFlash = new Map<string, { token: string; exp: number }>();
+
+function takeTokenFlash(userId: string): string | undefined {
+  const row = tokenFlash.get(userId);
+  if (!row) return undefined;
+  tokenFlash.delete(userId);
+  if (row.exp < Date.now()) return undefined;
+  return row.token;
+}
+
 export interface SessionUser {
   id: string;
   email?: string;
@@ -225,6 +235,8 @@ export async function registerAuth(app: FastifyInstance, runtime: AuthRuntime, o
           error: q.error,
           github,
           signupAllowed,
+          firstUser: first,
+          mode,
           signupHint: mode === 'invite' ? 'Signup is invite-only. Ask an admin for a link.' : undefined,
           next: q.next,
         }),
@@ -322,10 +334,11 @@ export async function registerAuth(app: FastifyInstance, runtime: AuthRuntime, o
           admin: isAdmin,
           keys,
           invites: isAdmin ? runtime.listInvites() : [],
-          newToken: q.newToken,
+          newToken: user ? takeTokenFlash(user.id) : undefined,
           newInvite: q.invite,
           error: q.error,
           github,
+          signupPinned: Boolean(process.env.SIGNUP_MODE?.trim()),
         }),
       }),
     );
@@ -346,7 +359,8 @@ export async function registerAuth(app: FastifyInstance, runtime: AuthRuntime, o
       const id = (created as { id?: string }).id;
       if (token && id) rememberPrefix(id, token);
       if (wantsHtml(req) || String(req.headers['content-type'] ?? '').includes('form')) {
-        return reply.redirect(`/dashboard/settings?newToken=${encodeURIComponent(token ?? '')}`);
+        if (token) tokenFlash.set(user.id, { token, exp: Date.now() + 60_000 });
+        return reply.redirect('/dashboard/settings?created=token');
       }
       return reply.send({ token, id: (created as { id?: string }).id, name: formName });
     } catch (err) {

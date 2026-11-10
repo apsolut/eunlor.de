@@ -22,10 +22,11 @@ export interface DashboardOptions {
   runsDir: string;
   scenariosDir: string;
   liveHub?: LiveHub;
+  authRuntime?: { apiKeyCount(): number };
 }
 
 export async function registerDashboard(app: FastifyInstance, opts: DashboardOptions): Promise<void> {
-  const { runsDir, scenariosDir } = opts;
+  const { runsDir, scenariosDir, authRuntime } = opts;
   const liveHub = opts.liveHub ?? new LiveHub();
   if (!app.hasContentTypeParser('application/x-www-form-urlencoded')) {
     app.addContentTypeParser(
@@ -69,11 +70,12 @@ export async function registerDashboard(app: FastifyInstance, opts: DashboardOpt
       ? readdirSync(scenariosDir).filter((f) => f.endsWith('.yaml') || f.endsWith('.yml')).length
       : 0;
     const user = (req as FastifyRequest & { user?: { email?: string } }).user;
+    const tokenCount = user && authRuntime ? authRuntime.apiKeyCount() : 0;
     reply.type('text/html').send(
       view(req, {
         title: 'Overview',
         nav: 'overview',
-        body: renderOverview({ runs, scenarioCount, authOn: Boolean(user) }),
+        body: renderOverview({ runs, scenarioCount, authOn: Boolean(user), tokenCount }),
       }),
     );
   });
@@ -81,6 +83,12 @@ export async function registerDashboard(app: FastifyInstance, opts: DashboardOpt
   app.get('/dashboard/runs', async (req, reply) => {
     const runs = listRuns(runsDir);
     reply.type('text/html').send(view(req, { title: 'Runs', nav: 'runs', body: renderRunsList(runs) }));
+  });
+
+  app.get('/dashboard/leaderboard', async (_req, reply) => {
+    const { collectReports, buildLeaderboard, renderLeaderboardHtml } = await import('../report/leaderboard.js');
+    const board = buildLeaderboard(collectReports([runsDir]));
+    reply.type('text/html').send(renderLeaderboardHtml(board, { cwd: process.cwd(), baseDir: runsDir }));
   });
 
   app.get('/dashboard/runs/:id', async (req, reply) => {

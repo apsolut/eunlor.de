@@ -28,7 +28,7 @@ COPY fixtures ./fixtures
 COPY scenarios ./scenarios
 COPY baselines ./baselines
 RUN mkdir -p runs data && chown -R eunlor:eunlor /app && chmod 755 /entrypoint.sh
-# Start as root so bind-mounted runs/ and data/ can be chowned, then drop to UID 1001.
+# Start as root so bind mounts can be made world-writable (no chown), then drop to UID 1001.
 USER root
 ENTRYPOINT ["/entrypoint.sh"]
 EXPOSE 8080

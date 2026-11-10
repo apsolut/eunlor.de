@@ -1,3 +1,5 @@
+# After `pnpm install`, `pnpm eunlor` and `pnpm exec eunlor` both work (the `eunlor` bin is linked).
+
 # CI
 
 A typical GitHub Actions job:

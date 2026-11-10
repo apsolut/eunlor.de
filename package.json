@@ -8,10 +8,10 @@
     "node": ">=22"
   },
   "bin": {
-    "eunlor": "./dist/cli/index.js"
+    "eunlor": "./bin/eunlor.mjs"
   },
   "scripts": {
-    "build": "tsc -p tsconfig.json && mkdir -p dist/dashboard && cp src/dashboard/styles.css src/dashboard/auth-client.js src/dashboard/live-client.js src/dashboard/favicon.svg dist/dashboard/",
+    "build": "tsc -p tsconfig.json && mkdir -p dist/dashboard && cp src/dashboard/styles.css src/dashboard/auth-client.js src/dashboard/live-client.js src/dashboard/favicon.svg dist/dashboard/ && chmod +x dist/cli/index.js",
     "dev": "tsx src/cli/index.ts",
     "start": "node dist/cli/index.js",
     "test": "vitest run",
@@ -26,7 +26,9 @@
     "demo:video": "tsx scripts/record-demo.ts",
     "leaderboard": "tsx src/cli/index.ts report --leaderboard",
     "test:visual": "vitest run --config vitest.visual.config.ts",
-    "test:visual:update": "EUNLOR_UPDATE_SNAPSHOTS=1 vitest run --config vitest.visual.config.ts"
+    "test:visual:update": "EUNLOR_UPDATE_SNAPSHOTS=1 vitest run --config vitest.visual.config.ts",
+    "eunlor": "tsx src/cli/index.ts",
+    "postinstall": "node ./scripts/link-bin.mjs"
   },
   "dependencies": {
     "@better-auth/api-key": "^1.7.19",

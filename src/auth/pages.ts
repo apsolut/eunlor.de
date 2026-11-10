@@ -40,6 +40,8 @@ export function loginBody(opts: {
   github?: boolean;
   signupAllowed?: boolean;
   signupHint?: string;
+  firstUser?: boolean;
+  mode?: 'open' | 'invite' | 'closed';
   next?: string;
 }): string {
   const next = esc(opts.next ?? '/dashboard');
@@ -58,7 +60,11 @@ export function loginBody(opts: {
     </div>
     ${
       opts.signupAllowed
-        ? `<p class="auth-foot">No account yet? <a href="/signup">Create the first admin</a> or use an invite.</p>`
+        ? opts.firstUser
+          ? `<p class="auth-foot">No account yet? <a href="/signup">Create the first admin</a>.</p>`
+          : opts.mode === 'open'
+            ? `<p class="auth-foot">No account yet? <a href="/signup">Create an account</a>.</p>`
+            : `<p class="auth-foot">No account yet? <a href="/signup">Use an invite</a>.</p>`
         : `<p class="auth-foot">${esc(opts.signupHint ?? 'Signup is closed on this instance. Ask an admin for an invite.')}</p>`
     }
     <script type="module">
@@ -163,6 +169,7 @@ export function settingsBody(opts: {
   newInvite?: string;
   error?: string;
   github?: boolean;
+  signupPinned?: boolean;
 }): string {
   const keyRows = opts.keys
     .map(
@@ -212,7 +219,7 @@ export function settingsBody(opts: {
         ? `<section class="panel">
       <div class="panel-hd"><h2>Signup mode</h2></div>
       <div class="panel-bd">
-        <p class="lede">After the first admin, choose whether this instance stays invite-only, closes, or opens public signup.</p>
+        <p class="lede">${opts.signupPinned ? 'SIGNUP_MODE is set in the environment and overrides the value saved here. Unset the variable to let this form persist.' : 'After the first admin, choose whether this instance stays invite-only, closes, or opens public signup.'}</p>
         <form class="auth-form inline" method="post" action="/api/eunlor/signup-mode">
           <label>Mode
             <select name="mode">

@@ -39,6 +39,7 @@ export function page(opts: { title: string; nav: string; body: string; userEmail
         <a href="/dashboard/live" class="${cls(opts.nav === 'live')}">Live call</a>
         <a href="/dashboard/scenarios" class="${cls(opts.nav === 'scenarios')}">Scenarios</a>
         <a href="/dashboard/call-my-agent" class="${cls(opts.nav === 'call')}">Call my agent</a>
+        <a href="/dashboard/leaderboard" class="${cls(opts.nav === 'leaderboard')}">Leaderboard</a>
         ${opts.authOn ? `<a href="/dashboard/settings" class="${cls(opts.nav === 'settings')}">Settings</a>` : ''}
         ${opts.authOn ? `<a href="/api/eunlor/logout">Sign out</a>` : ''}
       </nav>

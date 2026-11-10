@@ -9,7 +9,7 @@ import type { SttProvider, TranscriptEvent } from './stt/types.js';
 import type { TranscriptSink } from './transcript/sink.js';
 import { registerDashboard } from './dashboard/routes.js';
 import formbody from '@fastify/formbody';
-import { authEnabled, assertAuthBind } from './auth/policy.js';
+import { authEnabled, assertAuthBind, listenErrorMessage, resolvePublicBaseUrl } from './auth/policy.js';
 import type { AuthRuntime } from './auth/instance.js';
 import { LiveHub } from './live/session.js';
 
@@ -55,8 +55,10 @@ export async function startServer(opts: ServerOptions): Promise<EunlorServer> {
   const app = Fastify({ logger: false });
   await app.register(websocket);
   let runtime: AuthRuntime | undefined;
-  const publicBase =
-    (opts.publicBaseUrl ?? process.env.PUBLIC_BASE_URL ?? `http://127.0.0.1:${port || 8080}`).replace(/\/$/, '');
+  const publicBase = resolvePublicBaseUrl(
+    process.env,
+    opts.publicBaseUrl ?? (process.env.PUBLIC_BASE_URL ? undefined : `http://127.0.0.1:${port || 8080}`),
+  );
   if (authEnabled()) {
     await app.register(formbody);
     const { createAuthRuntime } = await import('./auth/instance.js');
@@ -65,7 +67,7 @@ export async function startServer(opts: ServerOptions): Promise<EunlorServer> {
     await registerAuth(app, runtime, { publicBaseUrl: publicBase, bindHost: host, runsDir });
   }
   const liveHub = new LiveHub();
-  await registerDashboard(app, { runsDir, scenariosDir, liveHub });
+  await registerDashboard(app, { runsDir, scenariosDir, liveHub, authRuntime: runtime });
 
   app.post('/api/live/stop', async (_req, _reply) => {
     await mediaHandler.stopAll();
@@ -182,7 +184,11 @@ export async function startServer(opts: ServerOptions): Promise<EunlorServer> {
     });
   });
 
-  await app.listen({ host, port });
+  try {
+    await app.listen({ host, port });
+  } catch (err) {
+    throw new Error(listenErrorMessage(err, port));
+  }
   const addr = app.server.address();
   const boundPort = typeof addr === 'object' && addr ? addr.port : port;
   const url = `http://${host === '0.0.0.0' ? '127.0.0.1' : host}:${boundPort}`;

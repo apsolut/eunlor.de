@@ -17,17 +17,21 @@ A 60-second walkthrough (overview → suite → call → live) is in [docs/media
 ```bash
 git clone <this-repo> eunlor && cd eunlor
 pnpm install
-pnpm exec tsx src/cli/index.ts seed-demo
-pnpm exec tsx src/cli/index.ts serve --mock --host 127.0.0.1 --port 8080
+pnpm eunlor seed-demo
+pnpm eunlor serve --mock --host 127.0.0.1 --port 8080
 # open http://127.0.0.1:8080/dashboard
+# If 8080 is taken: pnpm eunlor serve --mock --host 127.0.0.1 --port 18080
 ```
 
 That serves the dashboard against a week of seeded Harbour Leaf reports and the 20 shipped YAML scenarios. No API keys.
 
 ```bash
-pnpm exec tsx src/cli/index.ts doctor          # what's installed
-pnpm exec tsx src/cli/index.ts run --suite scenarios/ --target mock --judge mock
-pnpm exec tsx src/cli/index.ts run --suite scenarios/01-book-table.yaml --target demo --local
+pnpm eunlor doctor          # mock mode: missing whisper/Kokoro/Ollama is a warning, not a failure
+pnpm eunlor run --suite scenarios/ --target mock --judge mock
+# Audio path (--local) needs the local stack first:
+scripts/setup-local.sh
+pnpm eunlor doctor --local
+pnpm eunlor run --suite scenarios/01-book-table.yaml --target demo --local
 # last line: Kokoro TTS + whisper.cpp + Harbour Leaf over WebSocket + Ollama judge
 ```
 
@@ -76,12 +80,13 @@ cp .env.example .env
 docker compose up --build
 # http://127.0.0.1:8080/dashboard  (first account becomes admin)
 # If 8080 is taken: EUNLOR_PORT=18080 docker compose up --build
+# PUBLIC_BASE_URL defaults to http://127.0.0.1:$EUNLOR_PORT so login works on the published port.
 
 docker compose --profile local up --build    # Ollama + Kokoro sidecars
 docker compose --profile caddy up --build    # or --profile https
 ```
 
-The process runs as UID 1001 after an entrypoint chowns bind-mounted `runs/` and `data/`. A `/health` check is built in. The `local` profile needs models from `scripts/setup-local.sh`. See [`docs/self-hosting.md`](docs/self-hosting.md).
+The process runs as UID 1001. The entrypoint makes bind-mounted `runs/` and `data/` writable without changing ownership, so the host CLI can still write reports. A `/health` check is built in. Compose defaults to `SIGNUP_MODE=invite`; the env var overrides a value stored in the database. The `local` profile needs models from `scripts/setup-local.sh`. See [`docs/self-hosting.md`](docs/self-hosting.md).
 
 ## Docs
 

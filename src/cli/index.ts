@@ -7,6 +7,7 @@ import { startServer } from '../server.js';
 import { createMockProviders, createProvidersFromEnv } from '../providers/index.js';
 import { runMockTwilioClient } from '../mock/twilio-client.js';
 import { publicUrlToWs } from '../telephony/twilio.js';
+import { defaultApiUrl } from '../auth/policy.js';
 
 const program = new Command();
 
@@ -130,12 +131,20 @@ program
   .action(async (opts: { mock: boolean; port: string; host: string }) => {
     const mock = Boolean(opts.mock) || process.env.EUNLOR_MOCK === '1';
     const providers = mock ? createMockProviders() : createProvidersFromEnv();
-    const server = await startServer({
-      host: opts.host,
-      port: Number(opts.port),
-      sttProvider: providers.stt,
-      publicBaseUrl: process.env.PUBLIC_BASE_URL,
-    });
+    const { resolvePublicBaseUrl, listenErrorMessage } = await import('../auth/policy.js');
+    let server;
+    try {
+      server = await startServer({
+        host: opts.host,
+        port: Number(opts.port),
+        sttProvider: providers.stt,
+        publicBaseUrl: resolvePublicBaseUrl(process.env),
+      });
+    } catch (err) {
+      console.error(`[eunlor] ${listenErrorMessage(err, Number(opts.port))}`);
+      process.exitCode = 1;
+      return;
+    }
     console.log(`[eunlor] serving ${server.url} (stt=${providers.stt.name})`);
     await new Promise(() => {
       /* until signal */
@@ -153,7 +162,7 @@ program
   .option('--target-name <name>', 'Target name shown on the leaderboard')
   .option('--runs-dir <dir>', 'Where to write reports', 'runs')
   .option('--upload', 'Upload the suite report to a running Eunlor server', false)
-  .option('--api-url <url>', 'Base URL for --upload', process.env.EUNLOR_API_URL ?? 'http://127.0.0.1:8080')
+  .option('--api-url <url>', 'Base URL for --upload (defaults to PUBLIC_BASE_URL, EUNLOR_API_URL, or 127.0.0.1:EUNLOR_PORT)', defaultApiUrl())
   .option('--token <token>', 'Personal access token for --upload', process.env.EUNLOR_API_TOKEN)
   .option('--local', 'Use Kokoro + whisper.cpp + Ollama against the Harbour Leaf demo WebSocket', false)
   .action(async (opts: { suite: string; target: string; judge: string; label?: string; targetName?: string; runsDir: string; upload?: boolean; apiUrl?: string; token?: string; local?: boolean }) => {
@@ -268,28 +277,36 @@ program
   .description('Scaffold eunlor.config.json, .env.example, and a sample scenario')
   .argument('[dir]', 'Directory to initialise', '.')
   .action(async (dir: string) => {
-    const { initProject } = await import('./init.js');
-    const written = initProject(dir || '.');
+    const { initProject, initNextSteps } = await import('./init.js');
+    const target = dir || '.';
+    const written = initProject(target);
     if (!written.length) {
       console.log('[eunlor] already initialised (existing files left untouched).');
+      console.log(`[eunlor] ${initNextSteps(target).split('\n')[0]}`);
       return;
     }
     for (const file of written) console.log(`[eunlor] wrote ${file}`);
-    console.log('[eunlor] next: eunlor doctor   then   eunlor serve --mock');
+    for (const line of initNextSteps(target).split('\n')) console.log(`[eunlor] ${line}`);
   });
 
 program
   .command('doctor')
   .description('Check ffmpeg, whisper.cpp, Kokoro, Ollama, and key env vars')
-  .action(async () => {
-    const { runDoctor, printDoctor } = await import('./doctor.js');
+  .option('--local', 'Treat missing whisper.cpp / Kokoro / Ollama as failures (required for --local audio)', false)
+  .action(async (opts: { local?: boolean }) => {
+    const { runDoctor, printDoctor, doctorSucceeded } = await import('./doctor.js');
     const result = await runDoctor();
-    printDoctor(result.rows);
-    if (!result.ok) {
+    printDoctor(result.rows, Boolean(opts.local));
+    if (!doctorSucceeded(result.rows, Boolean(opts.local))) {
       console.error('[eunlor] doctor found problems. Fixes are printed above.');
       process.exitCode = 1;
     } else {
-      console.log('[eunlor] doctor ok');
+      const warned = result.rows.filter((r) => !r.ok && r.optional);
+      if (warned.length) {
+        console.log('[eunlor] doctor ok for mock mode. Local-stack warnings are above; run scripts/setup-local.sh then `eunlor doctor --local` before --local runs.');
+      } else {
+        console.log('[eunlor] doctor ok');
+      }
     }
   });
 

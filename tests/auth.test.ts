@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { startServer } from '../src/server.js';
 import { createMockProviders } from '../src/providers/index.js';
-import { assertAuthBind, authEnabled, isLoopbackHost, parseSignupMode } from '../src/auth/policy.js';
+import { assertAuthBind, authEnabled, defaultApiUrl, effectiveSignupMode, isLoopbackHost, listenErrorMessage, parseSignupMode, resolvePublicBaseUrl, trustedOrigins } from '../src/auth/policy.js';
 import { twilioSignatureValid, signTwilioRequest } from '../src/auth/twilio-signature.js';
 
 const prev = { ...process.env };
@@ -172,6 +172,85 @@ describe('auth HTTP', () => {
       expect(existsSync(join(runsDir, 'upload-demo', 'report.json'))).toBe(true);
     } finally {
       await server.close();
+      rmSync(dir, { recursive: true, force: true });
+    }
+  }, 30_000);
+});
+
+
+describe('public origin and signup-mode helpers', () => {
+  it('derives PUBLIC_BASE_URL and trusted origins from EUNLOR_PORT', () => {
+    const env = { EUNLOR_PORT: '18110' } as NodeJS.ProcessEnv;
+    expect(resolvePublicBaseUrl(env)).toBe('http://127.0.0.1:18110');
+    expect(trustedOrigins(resolvePublicBaseUrl(env), env)).toEqual(
+      expect.arrayContaining(['http://127.0.0.1:18110', 'http://localhost:18110', 'http://127.0.0.1:8080']),
+    );
+    expect(resolvePublicBaseUrl({ PUBLIC_BASE_URL: 'https://eval.example' })).toBe('https://eval.example');
+    expect(defaultApiUrl({ EUNLOR_PORT: '18080' })).toBe('http://127.0.0.1:18080');
+    expect(defaultApiUrl({ PUBLIC_BASE_URL: 'https://eval.example/' })).toBe('https://eval.example');
+  });
+
+  it('lets SIGNUP_MODE env override a persisted database value', () => {
+    expect(effectiveSignupMode('open', undefined)).toBe('open');
+    expect(effectiveSignupMode('open', 'invite')).toBe('invite');
+    expect(effectiveSignupMode('open', '')).toBe('open');
+    expect(effectiveSignupMode(undefined, undefined)).toBe('invite');
+  });
+
+  it('explains EADDRINUSE with a --port hint', () => {
+    expect(listenErrorMessage({ code: 'EADDRINUSE', message: 'listen EADDRINUSE 127.0.0.1:8080' }, 8080)).toMatch(/--port 8081/);
+  });
+});
+
+describe('signup mode env override across restarts', () => {
+  it('blocks a second signup after restarting with SIGNUP_MODE=invite', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'eunlor-signup-env-'));
+    const dbPath = join(dir, 'auth.sqlite');
+    process.env.AUTH_SECRET = 'test-secret-at-least-32-chars-long!!';
+    process.env.EUNLOR_AUTH = 'on';
+    process.env.EUNLOR_AUTH_DB = dbPath;
+    process.env.SIGNUP_MODE = 'open';
+    delete process.env.DATABASE_URL;
+
+    const providers = createMockProviders();
+    const start = () =>
+      startServer({
+        host: '127.0.0.1',
+        port: 0,
+        runsDir: join(dir, 'runs'),
+        sttProvider: providers.stt,
+        publicBaseUrl: 'http://127.0.0.1',
+      });
+
+    const first = await start();
+    try {
+      const signup = await fetch(`${first.url}/api/eunlor/signup`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ name: 'Alek', email: 'alek@eunlor.local', password: 'correct-horse-battery' }),
+      });
+      expect(signup.status, await signup.clone().text()).toBeLessThan(400);
+      const login = await fetch(`${first.url}/login`);
+      expect(await login.text()).toMatch(/Create an account/);
+    } finally {
+      await first.close();
+    }
+
+    process.env.SIGNUP_MODE = 'invite';
+    const second = await start();
+    try {
+      const blocked = await fetch(`${second.url}/api/eunlor/signup`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ name: 'Bob', email: 'bob@eunlor.local', password: 'another-password-1' }),
+      });
+      expect(blocked.status).toBe(403);
+      const login = await fetch(`${second.url}/login`);
+      const html = await login.text();
+      expect(html).toMatch(/invite-only/i);
+      expect(html).not.toMatch(/Create the first admin/);
+    } finally {
+      await second.close();
       rmSync(dir, { recursive: true, force: true });
     }
   }, 30_000);

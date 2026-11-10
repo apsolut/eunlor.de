@@ -47,3 +47,62 @@ export function assertAuthBind(bindHost: string, env: NodeJS.ProcessEnv = proces
 }
 
 export const signupStore = new AsyncLocalStorage<{ inviteOk: boolean }>();
+
+
+/** Published or configured public origin. Falls back to 127.0.0.1 and EUNLOR_PORT. */
+export function resolvePublicBaseUrl(env: NodeJS.ProcessEnv = process.env, explicit?: string): string {
+  const raw = (explicit ?? env.PUBLIC_BASE_URL ?? '').trim();
+  if (raw) return raw.replace(/\/$/, '');
+  const port = (env.EUNLOR_PORT ?? env.PORT ?? '8080').trim() || '8080';
+  return `http://127.0.0.1:${port}`;
+}
+
+export function trustedOrigins(baseURL: string, env: NodeJS.ProcessEnv = process.env): string[] {
+  const origins = new Set<string>([
+    new URL(baseURL).origin,
+    'http://127.0.0.1:8080',
+    'http://localhost:8080',
+  ]);
+  const ports = new Set<string>();
+  for (const raw of [env.EUNLOR_PORT, env.PORT]) {
+    const p = raw?.trim();
+    if (p && /^\d+$/.test(p)) ports.add(p);
+  }
+  try {
+    const published = new URL(baseURL).port;
+    if (published) ports.add(published);
+  } catch {
+    /* ignore */
+  }
+  for (const port of ports) {
+    origins.add(`http://127.0.0.1:${port}`);
+    origins.add(`http://localhost:${port}`);
+  }
+  return [...origins];
+}
+
+/** Env SIGNUP_MODE, when set, wins over a persisted settings row. */
+export function effectiveSignupMode(dbMode: SignupMode | undefined, envRaw: string | undefined): SignupMode {
+  if (envRaw !== undefined && envRaw.trim() !== '') return parseSignupMode(envRaw);
+  return dbMode ?? 'invite';
+}
+
+export function signupModePinnedByEnv(env: NodeJS.ProcessEnv = process.env): boolean {
+  return Boolean(env.SIGNUP_MODE?.trim());
+}
+
+export function defaultApiUrl(env: NodeJS.ProcessEnv = process.env): string {
+  const raw = (env.EUNLOR_API_URL ?? env.PUBLIC_BASE_URL ?? '').trim();
+  if (raw) return raw.replace(/\/$/, '');
+  const port = (env.EUNLOR_PORT ?? env.PORT ?? '8080').trim() || '8080';
+  return `http://127.0.0.1:${port}`;
+}
+
+export function listenErrorMessage(err: unknown, port: number): string {
+  const e = err as { code?: string; message?: string };
+  const text = `${e.code ?? ''} ${e.message ?? err}`;
+  if (text.includes('EADDRINUSE')) {
+    return `Port ${port} is already in use (EADDRINUSE). Try another with --port ${port + 1}, or stop the process bound to ${port}.`;
+  }
+  return e.message ?? String(err);
+}
