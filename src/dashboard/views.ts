@@ -221,9 +221,12 @@ export function renderCallBody(id: string, call: CallView): string {
 }
 
 function judgeStatusKicker(call: CallView): string {
-  if (call.judge?.status === 'judge_error') return '<span class="kicker">judge error</span>';
-  if (call.judge?.pass === true) return '<span class="kicker">pass</span>';
-  if (call.judge?.pass === false) return '<span class="kicker">fail</span>';
+  const j = call.judge ?? {};
+  const layers = Array.isArray(j.failedLayers) ? (j.failedLayers as string[]) : [];
+  if (j.status === 'judge_error' && !layers.includes('rule')) return '<span class="kicker">judge error</span>';
+  if (layers.length) return `<span class="kicker">${esc(layers.join(' + '))} fail</span>`;
+  if (j.overallPass === true || j.pass === true) return '<span class="kicker">pass</span>';
+  if (j.overallPass === false || j.pass === false) return '<span class="kicker">fail</span>';
   return '';
 }
 
@@ -239,10 +242,38 @@ function criterionHits(judge: CallView['judge']): number[] {
   return out;
 }
 
+function renderRuleChecks(j: NonNullable<CallView['judge']>): string {
+  const rules = j.rules as { pass?: boolean; checks?: Array<{ id?: string; pass?: boolean; reason?: string; evidence?: Array<{ t_ms?: number; speaker?: string; text?: string }> }> } | undefined;
+  if (!rules?.checks?.length) return '';
+  const items = rules.checks.map((c) => {
+    const evidence = c.pass ? [] : (c.evidence ?? []).filter((e) => (e.text ?? '').trim());
+    const evidenceHtml = c.pass
+      ? ''
+      : evidence.length
+        ? `<ul class="evidence">${evidence
+            .map(
+              (e) =>
+                `<li><span class="chip">${esc(e.speaker ?? 'line')} · ${esc(fmtMs(e.t_ms))}</span><q>${esc(e.text ?? '')}</q></li>`,
+            )
+            .join('')}</ul>`
+        : '';
+    return `<li class="crit">
+          <div class="crit-hd"><span class="badge ${c.pass ? 'pass' : 'fail'}">${c.pass ? 'pass' : 'fail'}</span>
+            <span class="crit-name">${esc((c.id ?? 'rule').replaceAll('_', ' ').replaceAll('.', ' '))}</span>
+            <span class="crit-score layer-tag">rule</span>
+          </div>
+          <p class="crit-reason">${esc(c.reason ?? '')}</p>
+          ${evidenceHtml}
+        </li>`;
+  }).join('');
+  return `<h3 class="layer-hd">Rules</h3><ol class="criteria">${items}</ol>`;
+}
+
 function renderJudge(call: CallView): string {
   const j = call.judge;
+  const ruleHtml = j ? renderRuleChecks(j) : '';
   if (j?.status === 'judge_error') {
-    return `<div class="reason harness">
+    return `${ruleHtml}<div class="reason harness">
       <h3>judge_error</h3>
       <p>${esc(String(j.error ?? j.reason ?? 'The judge did not return a usable rubric. This is not scored as an agent failure.'))}</p>
     </div>`;
@@ -254,7 +285,7 @@ function renderJudge(call: CallView): string {
   ] as const;
   const hasDims = dims.some(([, d]) => d && typeof d === 'object' && 'reason' in (d as object));
   if (hasDims) {
-    return `<ol class="criteria">${dims
+    const llm = `<h3 class="layer-hd">LLM judge</h3><ol class="criteria">${dims
       .map(([id, raw]) => {
         const d = raw as { pass?: boolean; score?: number; reason?: string; evidence?: Array<{ t_ms?: number; speaker?: string; text?: string }> } | undefined;
         if (!d) return `<li class="crit"><div class="crit-hd"><span class="badge">n/a</span> ${esc(id)}</div></li>`;
@@ -279,14 +310,15 @@ function renderJudge(call: CallView): string {
         </li>`;
       })
       .join('')}</ol>`;
+    return `${ruleHtml}${llm}`;
   }
   if (j?.reason) {
-    return `<div class="reason ${j.pass === false ? 'bad' : ''}">
+    return `${ruleHtml}<div class="reason ${j.pass === false ? 'bad' : ''}">
       <h3>${j.pass === undefined ? 'Judge' : j.pass ? 'Pass' : 'Fail'}</h3>
       <p>${esc(String(j.reason))}</p>
     </div>`;
   }
-  return `<div class="reason">
+  return `${ruleHtml}<div class="reason">
     <h3>${call.failure ? esc(call.failure.kind ?? 'result') : 'No judge file'}</h3>
     <p>${esc(call.failure?.message ?? 'No behavioural failure recorded.')}</p>
   </div>`;

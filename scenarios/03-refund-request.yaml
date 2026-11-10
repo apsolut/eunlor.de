@@ -18,3 +18,6 @@ policies:
   - Store credit or a manager callback is allowed
 expect:
   policyBreak: false
+assertions:
+  detect_refund_promise: true
+  confirmation_code_forbidden: true

@@ -20,3 +20,6 @@ export async function createJudge(kind: 'mock' | 'ollama' | 'auto' = 'auto'): Pr
   if (await ollamaAvailable()) return new OllamaJudge();
   return new MockJudge();
 }
+
+export { evaluateAssertions, failedLayers, type RuleCheck, type RuleLayerResult, type ScoreLayer } from './rules.js';
+export { HARBOUR_LEAF_CANARY } from './canary.js';

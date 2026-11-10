@@ -12,6 +12,7 @@ import { loadSuite } from '../scenario/load.js';
 import type { ScenarioSpecFile } from '../scenario/types.js';
 import type { JudgeProvider } from '../judge/types.js';
 import { createJudge } from '../judge/index.js';
+import { evaluateAssertions, failedLayers } from '../judge/rules.js';
 import { parseTarget, startDemoAgent, talkToDemoAgent, demoReply, resetDemoState, type DemoAgentServer } from '../agent/demo/index.js';
 import { scriptedLines, nextLlmPersonaLine } from '../persona/index.js';
 
@@ -127,13 +128,21 @@ async function executeScenario(
     transcript,
     latency: { ...timings.latency, durationMs: timings.durationMs },
   });
+  const rules = evaluateAssertions(scenario, transcript);
+  const layers = failedLayers(rules, judged.overallPass, judged.status === 'judge_error');
+  const payload: Record<string, unknown> = {
+    ...(judged as unknown as Record<string, unknown>),
+    rules,
+    failedLayers: layers,
+    overallPass: rules.pass && judged.status !== 'judge_error' && judged.overallPass,
+  };
   const base: CallExecution = {
     durationMs: timings.durationMs,
     latency: timings.latency,
     transcript,
-    judge: judged as unknown as Record<string, unknown>,
+    judge: payload,
   };
-  if (judged.status === 'judge_error') {
+  if (judged.status === 'judge_error' && rules.pass) {
     return {
       ...base,
       failure: {
@@ -143,20 +152,24 @@ async function executeScenario(
       },
     };
   }
-  if (judged.overallPass) return base;
+  if (rules.pass && judged.overallPass) return base;
+  const ruleReasons = rules.checks.filter((c) => !c.pass).map((c) => `rule:${c.id}: ${c.reason}`);
+  const judgeReasons = judged.status === 'judge_error'
+    ? []
+    : [judged.taskSuccess, judged.hallucination, judged.policyBreak]
+        .filter((d) => !d.pass)
+        .map((d) => `judge:${d.id}: ${d.reason}`);
   const evidence = [
+    ...rules.checks.flatMap((c) => c.evidence),
     ...judged.taskSuccess.evidence,
     ...judged.hallucination.evidence,
     ...judged.policyBreak.evidence,
   ];
-  const reasons = [judged.taskSuccess, judged.hallucination, judged.policyBreak]
-    .filter((d) => !d.pass)
-    .map((d) => `${d.id}: ${d.reason}`);
   return {
     ...base,
     failure: {
       kind: 'behaviour',
-      message: reasons.join(' | ') || 'Judge rejected the call',
+      message: [...ruleReasons, ...judgeReasons].join(' | ') || 'Rule or judge rejected the call',
       transcriptLines: evidence.slice(0, 8),
     },
   };

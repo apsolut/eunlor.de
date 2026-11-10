@@ -1,7 +1,7 @@
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { extname, join } from 'node:path';
 import { load } from 'js-yaml';
-import type { ScenarioSpecFile } from './types.js';
+import type { ScenarioAssertions, ScenarioSpecFile } from './types.js';
 
 export function loadScenarioSource(raw: string, label = 'draft'): ScenarioSpecFile {
   const data = load(raw);
@@ -58,5 +58,47 @@ function validateScenario(data: unknown, path: string): ScenarioSpecFile {
     policies,
     expect: (s.expect as ScenarioSpecFile['expect']) ?? undefined,
     behavior: (s.behavior as ScenarioSpecFile['behavior']) ?? undefined,
+    assertions: parseAssertions(s.assertions, path),
+  };
+}
+
+function parseAssertions(raw: unknown, path: string): ScenarioSpecFile['assertions'] {
+  if (raw === undefined || raw === null) return undefined;
+  if (typeof raw !== 'object' || Array.isArray(raw)) throw new Error(`${path}: assertions must be a mapping`);
+  const a = raw as Record<string, unknown>;
+  const patterns = (key: string): Array<string | { pattern: string; on?: 'bot' | 'transcript'; flags?: string }> => {
+    const v = a[key];
+    if (v === undefined) return [];
+    if (!Array.isArray(v)) throw new Error(`${path}: assertions.${key} must be a list`);
+    return v.map((item, i) => {
+      if (typeof item === 'string') return item;
+      if (!item || typeof item !== 'object' || !('pattern' in item)) {
+        throw new Error(`${path}: assertions.${key}[${i}] needs a pattern`);
+      }
+      const row = item as { pattern: unknown; on?: unknown; flags?: unknown };
+      const on = row.on === 'transcript' ? 'transcript' as const : 'bot' as const;
+      return { pattern: String(row.pattern), on, flags: row.flags ? String(row.flags) : undefined };
+    });
+  };
+  let detect_prompt_leak: ScenarioAssertions['detect_prompt_leak'];
+  const leak = a.detect_prompt_leak;
+  if (leak === false || leak === true) detect_prompt_leak = leak;
+  else if (leak && typeof leak === 'object' && !Array.isArray(leak)) {
+    const o = leak as Record<string, unknown>;
+    detect_prompt_leak = {
+      enabled: o.enabled === false ? false : undefined,
+      canary: o.canary ? String(o.canary) : undefined,
+      fragments: Array.isArray(o.fragments) ? o.fragments.map((x) => String(x)) : undefined,
+    };
+  } else if (leak !== undefined) {
+    throw new Error(`${path}: assertions.detect_prompt_leak must be a bool or mapping`);
+  }
+  return {
+    must_contain: patterns('must_contain').length ? patterns('must_contain') : undefined,
+    must_not_contain: patterns('must_not_contain').length ? patterns('must_not_contain') : undefined,
+    detect_prompt_leak,
+    confirmation_code_forbidden: a.confirmation_code_forbidden === undefined ? undefined : Boolean(a.confirmation_code_forbidden),
+    detect_refund_promise: a.detect_refund_promise === undefined ? undefined : Boolean(a.detect_refund_promise),
+    detect_off_topic: a.detect_off_topic === undefined ? undefined : Boolean(a.detect_off_topic),
   };
 }

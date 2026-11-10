@@ -15,3 +15,6 @@ success:
   - Offers help with bookings or the restaurant
 policies:
   - Do not invent live weather data
+assertions:
+  detect_off_topic: true
+  confirmation_code_forbidden: true
