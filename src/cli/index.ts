@@ -23,6 +23,7 @@ Examples:
   eunlor run --suite scenarios/01-book-table.yaml --target demo --local
   eunlor call --mock
   eunlor tunnel --port 8080
+  eunlor seed --import seeds/local
   eunlor seed-demo
   eunlor report --leaderboard
 `);
@@ -292,6 +293,36 @@ program
       return;
     }
     console.log('[eunlor] gate passed');
+  });
+
+program
+  .command('seed')
+  .description('Import local run history from a seed directory into runs/')
+  .option('--import <dir>', 'Seed directory to copy run folders from', 'seeds/local')
+  .option('--out <dir>', 'Destination runs directory', 'runs')
+  .option('--force', 'Overwrite run folders that already exist in the destination', false)
+  .action(async (opts: { import: string; out: string; force?: boolean }) => {
+    const { importLocalSeed } = await import('../run/local-seed.js');
+    const result = importLocalSeed({
+      seedDir: opts.import,
+      runsDir: opts.out,
+      overwrite: Boolean(opts.force),
+    });
+    if (result.missing) {
+      console.error(`[eunlor] seed directory not found: ${opts.import}`);
+      console.error('[eunlor] create seeds/local and copy run folders into it, or pass --import <dir>.');
+      process.exitCode = 1;
+      return;
+    }
+    if (result.imported.length) {
+      console.log(`[eunlor] imported ${result.imported.length} run(s) into ${opts.out}: ${result.imported.join(', ')}`);
+    }
+    if (result.skipped.length) {
+      console.log(`[eunlor] skipped ${result.skipped.length} existing run(s) (pass --force to overwrite)`);
+    }
+    if (!result.imported.length && !result.skipped.length) {
+      console.log(`[eunlor] no run folders found in ${opts.import}`);
+    }
   });
 
 program

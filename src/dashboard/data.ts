@@ -51,8 +51,8 @@ export function listRuns(runsDir: string): RunListItem[] {
     const dir = join(runsDir, name);
     if (!statSync(dir).isDirectory()) continue;
     const reportPath = join(dir, 'report.json');
-    if (existsSync(reportPath)) {
-      const report = readJson<SuiteReport>(reportPath);
+    const report = existsSync(reportPath) ? readJson<unknown>(reportPath) : undefined;
+    if (isSuiteReport(report)) {
       const generatedAt = report.summary.generatedAt || statSync(dir).mtime.toISOString();
       items.push({
         id: name,
@@ -67,12 +67,17 @@ export function listRuns(runsDir: string): RunListItem[] {
       });
       continue;
     }
-    if (existsSync(join(dir, 'meta.json')) || existsSync(join(dir, 'transcript.jsonl'))) {
+    if (
+      report ||
+      existsSync(join(dir, 'meta.json')) ||
+      existsSync(join(dir, 'transcript.jsonl')) ||
+      existsSync(join(dir, 'transcript.txt'))
+    ) {
       const meta = existsSync(join(dir, 'meta.json')) ? readJson<Record<string, unknown>>(join(dir, 'meta.json')) : {};
       items.push({
         id: name,
-        title: `Call · ${String(meta.scenario ?? name)}`,
-        generatedAt: String(meta.endedAt ?? meta.startedAt ?? statSync(dir).mtime.toISOString()),
+        title: `Call · ${callListTitle(name, meta, report)}`,
+        generatedAt: String(meta.endedAt ?? meta.startedAt ?? callReportGeneratedAt(report) ?? statSync(dir).mtime.toISOString()),
         passRate: judgePassRate(dir),
         calls: 1,
         failed: judgeFailedCount(dir),
@@ -301,6 +306,37 @@ export function topFailures(report: SuiteReport): Array<{ name: string; count: n
   return [...map.entries()].map(([name, count]) => ({ name, count })).sort((a, b) => b.count - a.count).slice(0, 5);
 }
 
+export function isSuiteReport(value: unknown): value is SuiteReport {
+  if (!value || typeof value !== 'object') return false;
+  const summary = (value as { summary?: unknown }).summary;
+  return Boolean(summary && typeof summary === 'object');
+}
+
+function callListTitle(id: string, meta: Record<string, unknown>, report: unknown): string {
+  if (typeof meta.scenario === 'string' && meta.scenario.trim()) return meta.scenario.trim();
+  if (report && typeof report === 'object') {
+    const scenario = (report as { scenario?: unknown }).scenario;
+    if (typeof scenario === 'string' && scenario.trim()) return scenario.trim();
+    if (scenario && typeof scenario === 'object') {
+      const name = (scenario as { name?: unknown }).name;
+      if (typeof name === 'string' && name.trim()) return name.trim();
+    }
+    const target = (report as { target?: unknown }).target;
+    if (typeof target === 'string' && target.trim()) return target.trim();
+  }
+  return id;
+}
+
+function callReportGeneratedAt(report: unknown): string | undefined {
+  if (!report || typeof report !== 'object') return undefined;
+  const rec = report as { generatedAt?: unknown; endedAt?: unknown; startedAt?: unknown };
+  for (const key of ['generatedAt', 'endedAt', 'startedAt'] as const) {
+    const v = rec[key];
+    if (typeof v === 'string' && v.trim()) return v;
+  }
+  return undefined;
+}
+
 function readJson<T>(path: string): T {
   return JSON.parse(readFileSync(path, 'utf8')) as T;
 }
@@ -331,22 +367,26 @@ function parseTranscriptTxt(raw: string): TranscriptLine[] {
   });
 }
 
-function judgeFile(dir: string): { pass?: boolean; status?: string } | undefined {
+function judgeFile(dir: string): { pass?: boolean; overallPass?: boolean; status?: string } | undefined {
   const p = join(dir, 'judge.json');
   return existsSync(p) ? readJson(p) : undefined;
 }
 
+function judgePassed(j: { pass?: boolean; overallPass?: boolean; status?: string } | undefined): boolean | undefined {
+  if (!j || j.status === 'judge_error') return undefined;
+  if (typeof j.overallPass === 'boolean') return j.overallPass;
+  if (typeof j.pass === 'boolean') return j.pass;
+  return undefined;
+}
+
 function judgePassRate(dir: string): number | null {
-  const j = judgeFile(dir);
-  if (!j) return null;
-  if (j.status === 'judge_error') return null;
-  return j.pass ? 1 : 0;
+  const passed = judgePassed(judgeFile(dir));
+  return passed === undefined ? null : passed ? 1 : 0;
 }
 
 function judgeFailedCount(dir: string): number {
-  const j = judgeFile(dir);
-  if (!j || j.status === 'judge_error') return 0;
-  return j.pass ? 0 : 1;
+  const passed = judgePassed(judgeFile(dir));
+  return passed === false ? 1 : 0;
 }
 
 export function suiteLatency(report: SuiteReport): {

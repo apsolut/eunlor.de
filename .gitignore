@@ -28,3 +28,6 @@ blob-report/
 
 *.actual.png
 *.diff.png
+
+# Local-only run history packs (recordings, transcripts). Never commit these.
+seeds/local/

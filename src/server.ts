@@ -26,7 +26,13 @@ export interface ServerOptions {
   scenariosDir?: string;
   /** Put the local Harbour Leaf bot on POST /inbound/twiml (live Twilio self-test). */
   inboundBot?: { harbourLeafUrl: string };
+  /**
+   * Import runs from a local seed directory on startup (`seeds/local` by default).
+   * Pass `false` to skip. Existing run ids are left untouched.
+   */
+  localSeedDir?: string | false;
 }
+
 
 export interface EunlorServer {
   url: string;
@@ -54,6 +60,17 @@ export async function startServer(opts: ServerOptions): Promise<EunlorServer> {
   if (port === 0) port = await reservePort(host === '0.0.0.0' ? '127.0.0.1' : host);
   const runsDir = opts.runsDir ?? join(process.cwd(), 'runs');
   const scenariosDir = opts.scenariosDir ?? join(process.cwd(), 'scenarios');
+  if (opts.localSeedDir !== false && process.env.EUNLOR_SKIP_LOCAL_SEED !== '1') {
+    const { importLocalSeed, DEFAULT_LOCAL_SEED_DIR } = await import('./run/local-seed.js');
+    const seedDir =
+      opts.localSeedDir ??
+      process.env.EUNLOR_LOCAL_SEED_DIR ??
+      join(process.cwd(), DEFAULT_LOCAL_SEED_DIR);
+    const seeded = importLocalSeed({ seedDir, runsDir });
+    if (seeded.imported.length) {
+      console.log(`[server] imported ${seeded.imported.length} local seed run(s)`);
+    }
+  }
 
   assertAuthBind(host);
   const app = Fastify({ logger: false, trustProxy: true });
