@@ -39,6 +39,21 @@ Viewports: **1440×900** (desktop) and **390×844** (mobile). Axe: wcag2a/aa + b
 | QA-032 | P2 | Primary nav overflow | 390 | At 390 the nav used to widen the document to 465px and clip “Call my agent”. **Fixed:** `.nav` is a `min-width:0` horizontal scroller inside a `max-width:100%` rail; `html`/`body`/`shell` cannot grow past the viewport. e2e asserts `document.scrollWidth <= 390` on every primary page (and login) at 390. | `docs/screenshots/matrix/overview-390.png` | fixed |
 | QA-033 | P2 | Overview lime KPI delta | both | Axe `color-contrast` failed on `.kpi-delta` over lime (`#8a8f98` 2.63:1, `#da5c2b` 3.06:1). **Fixed:** dark ink `#08090a` on `#e4f222` (~17:1) and `--color-fail-on-proof` `#6e160c` for negative deltas (~9.5:1), both above 4.5:1. | `docs/screenshots/matrix/overview-1440.png` | fixed |
 | QA-034 | P3 | Call inspection Judge column | 1440 | Judge stretched into an empty well because `.call-judge` had `min-height:100%` on a tall `.call-grid`. **Fixed:** dropped those min-heights; the card shrinks to its criteria (`align-self: start`, grid `align-items: start`). | `docs/screenshots/matrix/call-passed-1440.png` | fixed |
+| QA-035 | P1 | Docker login / first admin (`EUNLOR_PORT`) | both | On tag `v0.1.0-rc3`, `EUNLOR_PORT=18110 docker compose up --build` serves a healthy dashboard that redirects to login, but sign-in fails with **Invalid origin** (Better Auth log: `Invalid origin: http://127.0.0.1:18110`). `trustedOrigins` is only `PUBLIC_BASE_URL` (unset) plus `http://127.0.0.1:8080` and `http://localhost:8080`. First-admin signup can create the user, but auto sign-in 403s and the user is dumped back on `/login` still reading “Create the first admin…”. The README’s documented non-8080 workaround is therefore broken for auth. `PUBLIC_BASE_URL` is commented out in `docker-compose.yml`, so putting it in `.env` is a no-op. Workaround (not in the 60-second or Docker README): inject `PUBLIC_BASE_URL=http://127.0.0.1:<published-port>` into the container; login then succeeds. | `/workspace/eunlor-qa/shots/run-5-rc3/auth/docker-after-login-1440.png` | fixed (04:56) |
+| QA-036 | P1 | Host CLI + Compose bind mounts | n/a | Compose entrypoint chowns bind-mounted `runs/` and `data/` to UID 1001. After `docker compose up` in the same checkout, the host CLI cannot write reports: `EACCES: permission denied, mkdir 'runs/suite-…'` (exit 1). `--runs-dir` elsewhere still fails `--upload` if the *server* writes into that same mount (local `serve` is UID 1000). Upload only succeeded when posted to the Compose process (UID 1001) after a token was created. Blocks the documented “run a suite / --upload” path in the checkout Compose just started. | `/workspace/eunlor-qa/run-5-rc3/notes/run-upload.txt` | fixed (04:56) |
+| QA-037 | P1 | `eunlor` CLI on PATH | n/a | After `pnpm install` and even `pnpm build`, `eunlor` is not on PATH and `pnpm exec eunlor` exits “Command eunlor not found” (`node_modules/.bin/eunlor` missing; `dist/cli/index.js` is not executable). `node dist/cli/index.js -V` works (`0.1.0`). The 60-second README uses `pnpm exec tsx src/cli/index.ts …` (works), but `init` next-steps, CLI examples, `docs/ci.md`, and `docs/self-hosting.md` all tell a new user to run `eunlor init` / `eunlor doctor` / `eunlor run --upload`. | `/workspace/eunlor-qa/run-5-rc3/notes/pnpm-exec-eunlor-init.txt` | fixed (04:56) |
+| QA-038 | P2 | `eunlor init` | n/a | In a complete clone, `init` writes `eunlor.config.json` and `scenarios/01-sample.yaml` instead of no-op, so the shipped library grows from 20 to 21 (Overview “LIBRARY 21”; uploaded suite “63 calls across 21 scenarios”, including “Sample booking”). In an empty directory it only writes config + `.env.example` + one YAML — not a runnable app — and prints `next: eunlor doctor   then   eunlor serve --mock`, which fail: the bin is missing (QA-037) and default `--host 0.0.0.0` refuses to start without `AUTH_SECRET`. | `/workspace/eunlor-qa/shots/run-5-rc3/dash/report-uploaded-1440-fold.png` | fixed (04:56) |
+| QA-039 | P2 | `doctor` / README `--local` | n/a | `pnpm exec tsx src/cli/index.ts doctor` exits 1 when whisper.cpp is missing, even though the README mock path needs no whisper. The follow-on README command `run --suite scenarios/01-book-table.yaml --target demo --local` then fails: “whisper.cpp is not available. Run scripts/setup-local.sh…” (exit 1). The 60-second block does not say the last command requires `scripts/setup-local.sh` (only a trailing comment). | `/workspace/eunlor-qa/run-5-rc3/notes/doctor.txt` | fixed (04:56) |
+| QA-040 | P2 | Quickstart `serve --port 8080` | n/a | Literal README `serve --mock --host 127.0.0.1 --port 8080` failed `EADDRINUSE: address already in use 127.0.0.1:8080`. The error does not suggest `--port`. The Docker section mentions `EUNLOR_PORT`, but that path hits QA-035. | `/workspace/eunlor-qa/run-5-rc3/notes/serve-8080.txt` | fixed (04:56) |
+| QA-041 | P2 | Login footer copy | both | Whenever signup is allowed, the footer always says “No account yet? Create the first admin or use an invite.” — including Docker default `SIGNUP_MODE=open` after an admin already exists, and on the login page the first user is bounced to after signup. Invite-mode copy is correct once the first admin exists (“Signup is invite-only. Ask an admin for a link.”). | `/workspace/eunlor-qa/shots/run-5-rc3/auth/docker-after-login-1440.png` | fixed (04:56) |
+| QA-042 | P2 | Settings new PAT | both | Creating a token redirects to `/dashboard/settings?newToken=eunlor_…`, putting the secret in the URL (history, screenshots, referrer, server logs). The page also shows the value in a “Copy this now” banner (good) with a Copy button. | `/workspace/eunlor-qa/shots/run-5-rc3/auth/invite-settings-token-1440.png` | fixed (04:56) |
+| QA-043 | P2 | Overview Getting started | 1440 | “Add API tokens for CI” is checked and the card reads **4/4** as soon as auth is on, even immediately after first signup when no token exists. Hint is only “Settings · personal access tokens”. | `/workspace/eunlor-qa/shots/run-5-rc3/auth/invite-after-signup-1440.png` | fixed (04:56) |
+| QA-044 | P2 | Docker `SIGNUP_MODE` vs docs | both | Compose defaults `SIGNUP_MODE=open`. A second user (`bob@example.com`) signed up with no invite and landed on the dashboard as a member. `docs/self-hosting.md` first lists `invite` as the default; later it does mention compose defaults to open. `.env.example` comments `SIGNUP_MODE=invite`; `parseSignupMode` also defaults to invite. Restarting Compose with `SIGNUP_MODE=invite` did **not** change an instance first booted as open (`eunlor_settings.signup_mode` stayed `open`). When invite is actually in effect (fresh local `EUNLOR_AUTH=on SIGNUP_MODE=invite`, empty DB), a second `/signup` is correctly blocked: “An invite is required to create an account.” | `/workspace/eunlor-qa/shots/run-5-rc3/auth/invite-second-signup-blocked-1440.png` | fixed (04:56) |
+| QA-045 | P2 | Static leaderboard after upload | 1440 | `eunlor report --leaderboard` works, but the Source column shows a raw wrapped path (`../eunlor-qa5-host-runs/suite-…/report.json`), and there is no in-app Leaderboard nav after `--upload` (only this static page or `docs/leaderboard/index.html`). TTFW column headers also wrap (“TTFW” / “P50”). | `/workspace/eunlor-qa/shots/run-5-rc3/dash/leaderboard-generated-1440.png` | fixed (04:56) |
+| QA-046 | P2 | `--upload` default `--api-url` | n/a | `run --upload --token` defaults to `http://127.0.0.1:8080`. After QA-040 the working server is on another port; a literal `--upload --token` would post the report to whatever is already bound on 8080. `docs/ci.md` / self-hosting show `--api-url`, but the user-requested / CLI-default path does not. | `/workspace/eunlor-qa/run-5-rc3/notes/run-help.txt` | fixed (04:56) |
+| QA-047 | P3 | `pnpm install` ignore-scripts | n/a | pnpm v10 warns “Ignored build scripts: esbuild@0.21.5, esbuild@0.28.2. Run pnpm approve-builds…”. `tsx` still ran here; a stricter or clean environment may not. | `/workspace/eunlor-qa/run-5-rc3/notes/pnpm-install.log` | open |
+| QA-048 | P3 | Invite-blocked signup heading | both | When a second signup is correctly blocked, the page still titles/h1 “Create an account” above the alert “An invite is required to create an account.” | `/workspace/eunlor-qa/shots/run-5-rc3/auth/invite-second-signup-blocked-1440.png` | open |
+| QA-049 | P3 | Docker Better Auth IP warning | n/a | On first signup/login the container logs: “Rate limiting could not determine a client IP and is falling back to a single shared per-path bucket.” | `/workspace/eunlor-qa/run-5-rc3/notes/` (docker logs, 2026-11-10 04:35 Europe/Berlin) | open |
 
 ## Loop log
 
@@ -113,5 +128,56 @@ Note: WD-004–WD-008 (added 03:10) were dropped when this file was rewritten at
 | WD-009 | P2 | Uncommitted work | — | ~20 modified/untracked files (leaderboard, pipecat target, examples, CODE_OF_CONDUCT) uncommitted since 03:07. Commit in small local commits once tests pass. | `git status` | open |
 | WD-010 | P3 | Call inspection Transcript card | 1440 | Transcript no longer uses a 200px min-height; two-line calls size to content. | `docs/screenshots/matrix/call-passed-1440.png` | verified (04:12) |
 | WD-011 | P2 | Leaderboard KPI tiles | both | Lime is reserved for the top pass rate; Targets and Suite reports are neutral tiles. | `docs/screenshots/matrix/leaderboard-1440.png` | verified (04:24) |
-| WD-012 | P2 | Leaderboard Source column | 1440 | Raw repo paths like `docs/examples/pipecat-harbour-leaf/report.json` read as debug output. Show a "Report" link instead, with the path in a tooltip. | `docs/screenshots/matrix/leaderboard-1440.png` | open |
-| WD-013 | P3 | Leaderboard Recent runs | 1440 | The Recent runs cards repeat the table row exactly (1 run each). Hide the section until a target has 2 or more runs, or show a trend. | `docs/screenshots/matrix/leaderboard-1440.png` | open |
+| WD-012 | P2 | Leaderboard Source column | 1440 | Raw repo paths like `docs/examples/pipecat-harbour-leaf/report.json` read as debug output. Show a "Report" link instead, with the path in a tooltip. | `docs/screenshots/matrix/leaderboard-1440.png` | fixed (04:56) |
+| WD-013 | P3 | Leaderboard Recent runs | 1440 | The Recent runs cards repeat the table row exactly (1 run each). Hide the section until a target has 2 or more runs, or show a trend. | `docs/screenshots/matrix/leaderboard-1440.png` | fixed (04:56) |
+
+### Run-5 — 2026-11-10 04:32–04:40 Europe/Berlin
+
+- **Tag tested:** `v0.1.0-rc3` (`db0dd0c`, clean). Fresh clone: `git clone /workspace/eunlor /tmp/eunlor-qa5 && git checkout v0.1.0-rc3`. Product tree `/workspace/eunlor` was not edited except this findings file (builder is on a later HEAD).
+- **New-user path:** followed the README 60-second quickstart literally, then `init`, `doctor`, default-profile `docker compose up` on `EUNLOR_PORT=18110`, first-admin signup, token, `run --suite scenarios/ --target mock --upload --token`, opened the uploaded report and a generated leaderboard. Also tested non-loopback bind without `AUTH_SECRET`, and a second signup in invite mode.
+- **Servers:** unauth mock `127.0.0.1:18111`; invite-mode auth `127.0.0.1:18112`; Compose project `eunlor-qa5rc3` on host `18110` (default profile). Did not touch port 8080 or the `eunlor-fresh` stack. Containers torn down at end of the loop; leftover QA serves on 18090/18091/18111/18112 also stopped.
+- **Captures:** `/workspace/eunlor-qa/shots/run-5-rc3/` and `.../auth/`, `.../dash/`. Notes: `/workspace/eunlor-qa/run-5-rc3/notes/`.
+- **Passed / not filed:** `serve --host 0.0.0.0` without `AUTH_SECRET` refuses to start (clear message, exit 1). Fresh `SIGNUP_MODE=invite` blocks a second signup. After injecting `PUBLIC_BASE_URL=http://127.0.0.1:18110`, Docker login worked, a PAT was created, and `--upload --api-url http://127.0.0.1:18110 --runs-dir <writable>` succeeded (`passRate=90.5%`, 57/63, report visible at `/dashboard/runs/suite-2026-11-10T033934-684Z`).
+- **Opened:** QA-035–QA-049 (new-user / docs / auth / Docker frictions). Prior QA-001–034 not re-audited as a full visual pass; the uploaded report and Overview lime KPIs on this tag look consistent with the QA-033 contrast fix.
+
+## Counts after run-5 (`v0.1.0-rc3` new-user pass)
+
+Prior dashboard items QA-001–034 remain as recorded after the 03:50 Europe/Berlin fix pass (0 of those still “open”; QA-032–034 are marked fixed). Watchdog WD-009 / WD-012 / WD-013 were already listed open on the live tree and were not re-judged here.
+
+New this loop:
+
+| severity | open (new) |
+|---|---|
+| P0 | 0 |
+| P1 | 3 (QA-035, QA-036, QA-037) |
+| P2 | 9 (QA-038–QA-046) |
+| P3 | 3 (QA-047–QA-049) |
+| **total new open** | **15** |
+
+## Worst issues from run-5
+
+1. **QA-035 (P1)** — Documented `EUNLOR_PORT` Docker path cannot sign in: **Invalid origin**. First-admin onboarding is stuck until `PUBLIC_BASE_URL` is injected (and compose does not pass a `.env` value today).
+2. **QA-036 (P1)** — Compose chown of `runs/` to UID 1001 breaks the host `eunlor run` / `--upload` path in the same checkout (`EACCES`).
+3. **QA-037 (P1)** — The `eunlor` binary is never linked; docs and `init` next-steps that say `eunlor …` do not work after `pnpm install` / `pnpm build`.
+
+## Best screenshots (run-5)
+
+- Invalid origin (Docker, as documented): `/workspace/eunlor-qa/shots/run-5-rc3/auth/docker-after-login-1440.png`
+- First admin signed in (invite-mode local): `/workspace/eunlor-qa/shots/run-5-rc3/auth/invite-after-signup-1440.png`
+- Second signup blocked (invite): `/workspace/eunlor-qa/shots/run-5-rc3/auth/invite-second-signup-blocked-1440.png`
+- New token (do not copy the secret from the shot): `/workspace/eunlor-qa/shots/run-5-rc3/auth/invite-settings-token-1440.png`
+- Uploaded suite report: `/workspace/eunlor-qa/shots/run-5-rc3/dash/report-uploaded-1440-fold.png`
+- Overview after upload: `/workspace/eunlor-qa/shots/run-5-rc3/dash/overview-after-upload-1440.png`
+- Generated leaderboard: `/workspace/eunlor-qa/shots/run-5-rc3/dash/leaderboard-generated-1440.png`
+
+### Watchdog — 2026-11-10 04:55 Europe/Berlin
+
+- WD-012 / WD-013 can't be verified yet: `docs/screenshots/matrix/leaderboard-1440.png` (04:24) predates `e938d5c` (04:30, Report links + TTFW nowrap) and still shows raw source paths and "476 / ms" wrapping. Please recapture the leaderboard at 1440/390 so the watchdog can check them.
+
+
+### Run-6 — 2026-11-10 04:26–04:56 Europe/Berlin (builder, rc4)
+
+- Fixed QA-035–046 (P1/P2) and WD-012 / WD-013 on `main`. P3 QA-047–049 left open.
+- Fresh-clone checks (`/tmp/eunlor-rc4-qa`): `pnpm eunlor` linked, `doctor` exits 0 with a whisper warning, `init` does not add `01-sample.yaml`, `serve --port 8080` prints an EADDRINUSE `--port` hint, dashboard serves on 18121.
+- Compose project `eunlor-rc4qa` on host 18140: `PUBLIC_BASE_URL=http://127.0.0.1:18140`, `SIGNUP_MODE=invite`, first-admin signup and sign-in with that Origin succeed (no Invalid origin), second signup 403, host UID 1000 and container UID 1001 can both write `runs/`.
+- Ollama-brain 20×3 official 37.9% (22/58); 20-call review accuracy 10/20 → 13/20 after the rule veto.
