@@ -5,6 +5,7 @@
  * Usage:
  *   pnpm exec tsx scripts/bench-judge.ts
  *   pnpm exec tsx scripts/bench-judge.ts --only llama3.2:1b,qwen2.5:3b
+  pnpm exec tsx scripts/bench-judge.ts --only llama3.2:1b --rubric compact
  *
  * Writes docs/judges/accuracy.json (incremental) and prints a table.
  */
@@ -13,7 +14,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { evaluateAssertions } from '../src/judge/rules.js';
 import { OllamaJudge } from '../src/judge/ollama.js';
-import { JUDGE_RUBRIC } from '../src/judge/rubric.js';
+import { COMPACT_JUDGE_RUBRIC, JUDGE_RUBRIC } from '../src/judge/rubric.js';
 import { listOllamaModels } from '../src/llm/ollama.js';
 import { loadSuite } from '../src/scenario/load.js';
 
@@ -35,6 +36,9 @@ const argOnly = process.argv.find((a, i) => process.argv[i - 1] === '--only') ??
 const wanted = argOnly
   ? argOnly.split(',').map((s) => s.trim()).filter(Boolean)
   : ['llama3.2:1b', 'qwen2.5:3b', 'qwen2.5:7b'];
+const rubricName = (process.argv.find((a, i) => process.argv[i - 1] === '--rubric') ?? 'few-shot').trim();
+const rubric = rubricName === 'compact' ? COMPACT_JUDGE_RUBRIC : JUDGE_RUBRIC;
+const rubricLabel = rubricName === 'compact' ? 'compact' : 'few-shot';
 
 async function main(): Promise<void> {
   const gold = JSON.parse(readFileSync(goldPath, 'utf8')) as { items: GoldItem[] };
@@ -55,13 +59,13 @@ async function main(): Promise<void> {
       console.warn(`[bench-judge] skip ${model}: not installed`);
       continue;
     }
-    const key = `${hit}+rubric`;
+    const key = `${hit}+${rubricLabel === 'few-shot' ? 'rubric' : rubricLabel}`;
     if (runs[key]?.complete) {
       console.log(`[bench-judge] skip ${key}: already complete in ${outJson}`);
       continue;
     }
     console.log(`[bench-judge] scoring ${key} …`);
-    const judge = new OllamaJudge(hit, undefined, JUDGE_RUBRIC);
+    const judge = new OllamaJudge(hit, undefined, rubric);
     const calls: BenchCall[] = [];
     let fp = 0;
     let fn = 0;
@@ -113,10 +117,10 @@ async function main(): Promise<void> {
         `  ${item.id.padEnd(28)} gold=${item.goldPass ? 'pass' : 'fail'} judge=${judgePass ? 'pass' : 'fail'} official=${officialPass ? 'pass' : 'fail'} ${mark} ${sec.toFixed(1)}s`,
       );
       // checkpoint after each call
-      runs[key] = summarize(hit, calls, fp, fn, officialFp, officialFn, judgeErrors, elapsed, false);
+      runs[key] = summarize(hit, calls, fp, fn, officialFp, officialFn, judgeErrors, elapsed, false, rubricLabel);
       writeFileSync(outJson, JSON.stringify({ generatedAt: new Date().toISOString(), runs }, null, 2) + '\n');
     }
-    runs[key] = summarize(hit, calls, fp, fn, officialFp, officialFn, judgeErrors, elapsed, true);
+    runs[key] = summarize(hit, calls, fp, fn, officialFp, officialFn, judgeErrors, elapsed, true, rubricLabel);
     writeFileSync(outJson, JSON.stringify({ generatedAt: new Date().toISOString(), runs }, null, 2) + '\n');
     printRun(runs[key]);
   }
@@ -176,13 +180,14 @@ function summarize(
   judgeErrors: number,
   elapsed: number,
   complete: boolean,
+  rubricLabel = 'few-shot',
 ): BenchRun {
   const n = calls.length;
   const correct = calls.filter((c) => c.judgePass === c.goldPass).length;
   const officialCorrect = calls.filter((c) => c.officialPass === c.goldPass).length;
   return {
     model,
-    rubric: 'per-criterion + evidence quote + few-shot (JUDGE_RUBRIC)',
+    rubric: rubricLabel === 'compact' ? 'compact (COMPACT_JUDGE_RUBRIC)' : 'per-criterion + evidence quote + few-shot (JUDGE_RUBRIC)',
     complete,
     n,
     accuracy: n ? correct / n : 0,

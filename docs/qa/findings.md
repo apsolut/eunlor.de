@@ -51,9 +51,9 @@ Viewports: **1440×900** (desktop) and **390×844** (mobile). Axe: wcag2a/aa + b
 | QA-044 | P2 | Docker `SIGNUP_MODE` vs docs | both | Compose defaults `SIGNUP_MODE=open`. A second user (`bob@example.com`) signed up with no invite and landed on the dashboard as a member. `docs/self-hosting.md` first lists `invite` as the default; later it does mention compose defaults to open. `.env.example` comments `SIGNUP_MODE=invite`; `parseSignupMode` also defaults to invite. Restarting Compose with `SIGNUP_MODE=invite` did **not** change an instance first booted as open (`eunlor_settings.signup_mode` stayed `open`). When invite is actually in effect (fresh local `EUNLOR_AUTH=on SIGNUP_MODE=invite`, empty DB), a second `/signup` is correctly blocked: “An invite is required to create an account.” | `/workspace/eunlor-qa/shots/run-5-rc3/auth/invite-second-signup-blocked-1440.png` | fixed (04:56) |
 | QA-045 | P2 | Static leaderboard after upload | 1440 | `eunlor report --leaderboard` works, but the Source column shows a raw wrapped path (`../eunlor-qa5-host-runs/suite-…/report.json`), and there is no in-app Leaderboard nav after `--upload` (only this static page or `docs/leaderboard/index.html`). TTFW column headers also wrap (“TTFW” / “P50”). | `/workspace/eunlor-qa/shots/run-5-rc3/dash/leaderboard-generated-1440.png` | fixed (04:56) |
 | QA-046 | P2 | `--upload` default `--api-url` | n/a | `run --upload --token` defaults to `http://127.0.0.1:8080`. After QA-040 the working server is on another port; a literal `--upload --token` would post the report to whatever is already bound on 8080. `docs/ci.md` / self-hosting show `--api-url`, but the user-requested / CLI-default path does not. | `/workspace/eunlor-qa/run-5-rc3/notes/run-help.txt` | fixed (04:56) |
-| QA-047 | P3 | `pnpm install` ignore-scripts | n/a | pnpm v10 warns “Ignored build scripts: esbuild@0.21.5, esbuild@0.28.2. Run pnpm approve-builds…”. `tsx` still ran here; a stricter or clean environment may not. | `/workspace/eunlor-qa/run-5-rc3/notes/pnpm-install.log` | open |
-| QA-048 | P3 | Invite-blocked signup heading | both | When a second signup is correctly blocked, the page still titles/h1 “Create an account” above the alert “An invite is required to create an account.” | `/workspace/eunlor-qa/shots/run-5-rc3/auth/invite-second-signup-blocked-1440.png` | open |
-| QA-049 | P3 | Docker Better Auth IP warning | n/a | On first signup/login the container logs: “Rate limiting could not determine a client IP and is falling back to a single shared per-path bucket.” | `/workspace/eunlor-qa/run-5-rc3/notes/` (docker logs, 2026-11-10 04:35 Europe/Berlin) | open |
+| QA-047 | P3 | `pnpm install` ignore-scripts | n/a | pnpm v10 warns “Ignored build scripts: esbuild…”. Fixed: `package.json` `pnpm.onlyBuiltDependencies` includes `esbuild`. | `/workspace/eunlor-qa/run-5-rc3/notes/pnpm-install.log` | fixed 2026-11-10 05:23 Europe/Berlin |
+| QA-048 | P3 | Invite-blocked signup heading | both | Invite-blocked `/signup` now titles/h1 “Invite required”. | `/workspace/eunlor-qa/shots/run-5-rc3/auth/invite-second-signup-blocked-1440.png` | fixed 2026-11-10 05:23 Europe/Berlin |
+| QA-049 | P3 | Docker Better Auth IP warning | n/a | Fastify `trustProxy` plus a hook that fills `X-Forwarded-For` from the socket when missing; Better Auth also reads `x-real-ip`. | `/workspace/eunlor-qa/run-5-rc3/notes/` (docker logs, 2026-11-10 04:35 Europe/Berlin) | fixed 2026-11-10 05:23 Europe/Berlin |
 
 ## Loop log
 
@@ -128,8 +128,8 @@ Note: WD-004–WD-008 (added 03:10) were dropped when this file was rewritten at
 | WD-009 | P2 | Uncommitted work | — | ~20 modified/untracked files (leaderboard, pipecat target, examples, CODE_OF_CONDUCT) uncommitted since 03:07. Commit in small local commits once tests pass. | `git status` | open |
 | WD-010 | P3 | Call inspection Transcript card | 1440 | Transcript no longer uses a 200px min-height; two-line calls size to content. | `docs/screenshots/matrix/call-passed-1440.png` | verified (04:12) |
 | WD-011 | P2 | Leaderboard KPI tiles | both | Lime is reserved for the top pass rate; Targets and Suite reports are neutral tiles. | `docs/screenshots/matrix/leaderboard-1440.png` | verified (04:24) |
-| WD-012 | P2 | Leaderboard Source column | 1440 | Raw repo paths like `docs/examples/pipecat-harbour-leaf/report.json` read as debug output. Show a "Report" link instead, with the path in a tooltip. | `docs/screenshots/matrix/leaderboard-1440.png` | fixed (04:56) |
-| WD-013 | P3 | Leaderboard Recent runs | 1440 | The Recent runs cards repeat the table row exactly (1 run each). Hide the section until a target has 2 or more runs, or show a trend. | `docs/screenshots/matrix/leaderboard-1440.png` | fixed (04:56) |
+| WD-012 | P2 | Leaderboard Source column | 1440 | Raw repo paths like `docs/examples/pipecat-harbour-leaf/report.json` read as debug output. Show a "Report" link instead, with the path in a tooltip. | `docs/screenshots/matrix/leaderboard-1440.png` | verified (watchdog 05:17) |
+| WD-013 | P3 | Leaderboard Recent runs | 1440 | The Recent runs cards repeat the table row exactly (1 run each). Hide the section until a target has 2 or more runs, or show a trend. | `docs/screenshots/matrix/leaderboard-1440.png` | verified (watchdog 05:17) |
 
 ### Run-5 — 2026-11-10 04:32–04:40 Europe/Berlin
 
@@ -181,3 +181,11 @@ New this loop:
 - Fresh-clone checks (`/tmp/eunlor-rc4-qa`): `pnpm eunlor` linked, `doctor` exits 0 with a whisper warning, `init` does not add `01-sample.yaml`, `serve --port 8080` prints an EADDRINUSE `--port` hint, dashboard serves on 18121.
 - Compose project `eunlor-rc4qa` on host 18140: `PUBLIC_BASE_URL=http://127.0.0.1:18140`, `SIGNUP_MODE=invite`, first-admin signup and sign-in with that Origin succeed (no Invalid origin), second signup 403, host UID 1000 and container UID 1001 can both write `runs/`.
 - Ollama-brain 20×3 official 37.9% (22/58); 20-call review accuracy 10/20 → 13/20 after the rule veto.
+
+### Watchdog — 2026-11-10 05:17 Europe/Berlin
+
+| id | sev | area | viewport | finding | evidence | status |
+|---|---|---|---|---|---|---|
+| WD-014 | P2 | Leaderboard stacked rows | 390 | Label/value rows are misaligned. PASS RATE value floats mid-row with the "15/15" count pushed to the far right. When TARGET/PACK wrap (Ollama row) they switch to left-aligned while other rows are right-aligned. "mock" and "reference" split to opposite ends. Use one consistent label-left/value-right grid with the count inline after the percentage and wrapped values right-aligned. | `docs/screenshots/matrix/leaderboard-390.png` | open |
+| WD-015 | P3 | Leaderboard target vs pack | 1440 | For the Ollama row, Target "Pipecat Harbour Leaf (Ollama llama3.2:1b)" and Pack "Pipecat Harbour Leaf (Ollama llama3.2:1b pilot)" repeat each other and wrap to 3 lines. Keep the target short and put the judge model in Pack or a muted sub-line. | `docs/screenshots/matrix/leaderboard-1440.png` | open |
+| WD-016 | P3 | Leaderboard pass-rate type | both | Shot (04:56) predates `3fd6320` and still shows bold mono pass rates. Recapture to verify. | `docs/screenshots/matrix/leaderboard-1440.png` | open |

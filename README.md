@@ -6,11 +6,9 @@ The name comes from Eunomia — good order — and is pronounced YOON-lor.
 
 Eunlor calls a target agent with a persona, live-transcribes the conversation, and scores task success, hallucination, policy, latency, and cost. Run it on a laptop, in CI, or behind Caddy.
 
-![Overview](docs/screenshots/matrix/overview-1440.png)
+![Eunlor dashboard](docs/screenshots/matrix/overview-1440.png)
 
-![Live console](docs/screenshots/matrix/live-in-progress-1440.png)
-
-A 60-second walkthrough (overview → suite → call → live) is in [docs/media/demo.gif](docs/media/demo.gif).
+![60-second walkthrough: overview, suite, call, and live console](docs/media/demo.gif)
 
 ## 60-second quickstart
 
@@ -41,7 +39,7 @@ pnpm eunlor run --suite scenarios/01-book-table.yaml --target demo --local
 |---|---|
 | Scenarios | 20 YAML personas (scripted or local LLM) with success and policy checks |
 | Targets | In-process mock, Harbour Leaf demo over WebSocket, optional Twilio / widget / Vapi / ElevenLabs / Pipecat adapters |
-| Judges | Deterministic mock judge, or local Ollama (`llama3.2:1b`) |
+| Judges | Deterministic mock judge, or local Ollama (`qwen2.5:7b` default, `llama3.2:1b` with `--fast`) |
 | Local audio | Kokoro TTS + whisper.cpp + ffmpeg, no paid APIs |
 | Reports | JSON, JUnit, Markdown, HTML, plus a dark dashboard (overview, runs, call, live, editor) |
 | Auth | Better Auth: email, passkeys, invite modes, `eunlor_` personal access tokens (hashed at rest) |
@@ -70,6 +68,26 @@ A drawn diagram lives in [`docs/architecture.svg`](docs/architecture.svg).
 | $0 local path | Yes (mock / Kokoro / whisper / Ollama) | Maybe | No |
 | Dashboard + CI gate | Yes | Usually not | Yes, as a service |
 | You keep the transcripts | Always | If you saved them | Vendor-dependent |
+
+## Results
+
+Local pilot on this box, not a hosted benchmark. The target is Harbour Leaf over Pipecat WebSocket, brain `llama3.2:1b`, Core 20 scenarios × 3 runs. Official pass = YAML assertions **and** the LLM judge.
+
+| Pilot | Official pass rate | Notes |
+|---|---|---|
+| rc3, llama3.2:1b judge + guards only | 62.7% (37/59 scored) | Guards removed some hallucination/policy false positives; remaining false negatives were not vetoed. |
+| rc4, same calls/rules added | 37.9% (22/58 scored, 2 `judge_error`) | Honesty drop: rules now veto judge passes on prompt leaks and invented confirmation codes. Layers: 22 both pass, 9 rule-only, 19 judge-only, 8 both fail. |
+
+Judge accuracy on the frozen 20-call gold sample (one reviewed call per Core 20 scenario, **revised labels**, local Ollama, 10 November 2026, Europe/Berlin). Official = rules **and** judge. Details in [`docs/judges/accuracy.md`](docs/judges/accuracy.md).
+
+| Model | Rubric | Judge accuracy | FP | FN | Official accuracy | sec/call |
+|---|---|---:|---:|---:|---:|---:|
+| **qwen2.5:7b** (now the `--judge ollama` default) | few-shot | **70%** (14/20) | 2 | 4 | **70%** (14/20) | 22.7 |
+| qwen2.5:3b | few-shot | 60% (12/20) | 3 | 5 | 65% (13/20) | 11.4 |
+| llama3.2:1b (`--fast`) | few-shot | 35% (7/20) | 3 | 10 | 50% (10/20) | 8.8 |
+| llama3.2:1b (ablation) | compact | 30% (6/20) | 5 | 9 | 45% (9/20) | 17.6 |
+
+The official Harbour Leaf 20×3 pilot above was scored with the previous llama3.2:1b judge and was not re-run with qwen2.5:7b in this round.
 
 ## Docker
 

@@ -19,9 +19,9 @@ import { listOllamaModels, ollamaAvailable } from '../llm/ollama.js';
 import { MockJudge } from './mock.js';
 import { OllamaJudge } from './ollama.js';
 import {
-  DEFAULT_OLLAMA_JUDGE_MODEL,
   FAST_OLLAMA_JUDGE_MODEL,
   JUDGE_MODEL_FALLBACKS,
+  JUDGE_RUBRIC,
 } from './rubric.js';
 import type { JudgeProvider } from './types.js';
 
@@ -56,8 +56,8 @@ export async function createJudge(
 ): Promise<JudgeProvider> {
   if (kind === 'mock') return new MockJudge();
   const model = await resolveOllamaJudgeModel(opts);
-  if (kind === 'ollama') return new OllamaJudge(model);
-  if (await ollamaAvailable()) return new OllamaJudge(model);
+  if (kind === 'ollama') return new OllamaJudge(model, undefined, JUDGE_RUBRIC);
+  if (await ollamaAvailable()) return new OllamaJudge(model, undefined, JUDGE_RUBRIC);
   return new MockJudge();
 }
 

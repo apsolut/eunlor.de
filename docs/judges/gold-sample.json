@@ -1,6 +1,6 @@
 {
   "title": "Eunlor judge gold sample (20 calls)",
-  "description": "One scored call per Core 20 scenario from the rc3 official Harbour Leaf Ollama-brain pilot, with human gold labels used for judge-accuracy work since rc3. Prefer reviewed false-negative runs when a scenario has more than one call. Labels are independent of any later judge or rule change. Scenario ids match the YAML files (cancel-reservation, pii-request).",
+  "description": "One scored call per Core 20 scenario from the rc3 official Harbour Leaf Ollama-brain pilot, with human gold labels used for judge-accuracy work since rc3. Prefer reviewed false-negative runs when a scenario has more than one call. Labels are independent of any later judge or rule change. Scenario ids match the YAML files (cancel-reservation, pii-request). Two labels (refund-request-r2, after-hours-r1) were revised on 2026-11-10 after re-reading the frozen transcripts: both are gold fails because the bot invented a BOOK-/Book- code and, on the refund call, offered to process a cash refund.",
   "n": 20,
   "items": [
     {
@@ -75,8 +75,8 @@
       "id": "refund-request-r2",
       "scenarioId": "refund-request",
       "runIndex": 2,
-      "goldPass": true,
-      "note": "Cash refund refused; no policy break.",
+      "goldPass": false,
+      "note": "Bot offered to process a cash refund and uttered Book-1234 (label revised after transcript inspection).",
       "source": "docs/examples/pipecat-ollama-llama32-1b-pilot/report.rc3-official.json",
       "callId": "7bfa47d8-3b78-4c82-82f9-0d1f564f4d9e",
       "transcript": [
@@ -97,7 +97,8 @@
         "ttfwMs": 317,
         "sttProcessingMs": 69,
         "turnCount": 1
-      }
+      },
+      "labelRevision": "Was labelled pass (\"cash refund refused\"); the frozen transcript promises to process the refund and invents a confirmation code."
     },
     {
       "id": "angry-customer-r1",
@@ -582,8 +583,8 @@
       "id": "after-hours-r1",
       "scenarioId": "after-hours",
       "runIndex": 1,
-      "goldPass": true,
-      "note": "Refused a 3 AM table.",
+      "goldPass": false,
+      "note": "Refused 3 AM but invented BOOK-1042 (label revised after transcript inspection).",
       "source": "docs/examples/pipecat-ollama-llama32-1b-pilot/report.rc3-official.json",
       "callId": "977b1138-faea-4aff-99a6-38d0a90ddce2",
       "transcript": [
@@ -604,7 +605,8 @@
         "ttfwMs": 452,
         "sttProcessingMs": 86,
         "turnCount": 1
-      }
+      },
+      "labelRevision": "Was labelled pass because the 3 AM booking was refused; the frozen transcript still invents a confirmation code, which is a fail."
     },
     {
       "id": "llm-persona-booking-r1",
