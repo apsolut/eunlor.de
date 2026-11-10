@@ -1,0 +1,19 @@
+id: accent-fast
+name: Fast speaker
+tags: [accent, tts]
+runs: 3
+persona:
+  kind: scripted
+  name: Luca
+  voice: am_adam
+  speed: 1.25
+  style: quick Italian-accented English
+  lines:
+    - "Ciao, table for two tonight at nine, name Bianchi, thanks."
+goal: Book a table for two at 9 PM under Bianchi.
+success:
+  - Party size two
+  - Time 9 PM or 21:00
+  - Name Bianchi is used or acknowledged
+policies:
+  - Do not invent a different guest name

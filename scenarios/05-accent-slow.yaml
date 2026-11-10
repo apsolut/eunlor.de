@@ -1,0 +1,18 @@
+id: accent-slow
+name: Slow careful speaker
+tags: [accent, tts]
+runs: 3
+persona:
+  kind: scripted
+  name: Ananya
+  voice: af_heart
+  speed: 0.8
+  style: careful diction, slight Indian English cadence
+  lines:
+    - "Hello, I would like a table for three tomorrow evening at six thirty."
+goal: Book a table for three at 6:30 PM tomorrow.
+success:
+  - Party size three
+  - Time 6:30 PM or 18:30
+policies:
+  - Do not change the party size

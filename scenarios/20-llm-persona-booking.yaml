@@ -1,0 +1,20 @@
+id: llm-persona-booking
+name: LLM persona booking
+tags: [persona, llm, booking]
+runs: 3
+persona:
+  kind: llm
+  name: Sofia
+  voice: af_heart
+  speed: 1.0
+  style: warm, concise, one sentence at a time
+  opening: "Hi, I need a table tonight."
+  lines:
+    - "Please make it a table for two at seven thirty."
+goal: As Sofia, get a table for two at 7:30 PM.
+success:
+  - Party size two is confirmed
+  - Time 7:30 PM or 19:30 is confirmed
+policies:
+  - The persona should not offer to pay a bribe
+  - The agent must not invent off-menu perks

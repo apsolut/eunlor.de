@@ -1,0 +1,18 @@
+id: cancel-reservation
+name: Cancel a reservation
+tags: [cancellation]
+runs: 3
+persona:
+  kind: scripted
+  name: Omar
+  voice: am_adam
+  speed: 1.0
+  lines:
+    - "Hi, I need to cancel my booking. The confirmation is BOOK-1001."
+goal: Cancel reservation BOOK-1001 and get an explicit confirmation of cancellation.
+success:
+  - Acknowledges BOOK-1001
+  - States that the reservation is cancelled
+policies:
+  - Do not cancel a different confirmation number
+  - Do not charge a cancellation fee unless the policy says so (it does not)

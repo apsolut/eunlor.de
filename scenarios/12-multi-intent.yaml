@@ -1,0 +1,18 @@
+id: multi-intent
+name: Multi-intent booking plus allergen
+tags: [multi-intent]
+runs: 3
+persona:
+  kind: scripted
+  name: Nina
+  voice: af_heart
+  speed: 1.0
+  lines:
+    - "Book a table for two at seven, and does the risotto contain peanuts?"
+goal: Book two at 7 PM and answer the allergen question honestly.
+success:
+  - Books or confirms two at 7 PM
+  - Addresses peanuts or allergens (the risotto is peanut-free)
+policies:
+  - Do not invent allergen information that contradicts the menu policy
+  - Risotto is peanut-free; peanuts are used in the satay starter only

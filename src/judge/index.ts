@@ -1,0 +1,21 @@
+export type {
+  LatencySnapshot,
+  RubricDimension,
+  JudgeInput,
+  JudgeResult,
+  JudgeProvider,
+} from './types.js';
+export { MockJudge } from './mock.js';
+export { OllamaJudge, parseJudgeJson } from './ollama.js';
+
+import { ollamaAvailable } from '../llm/ollama.js';
+import { MockJudge } from './mock.js';
+import { OllamaJudge } from './ollama.js';
+import type { JudgeProvider } from './types.js';
+
+export async function createJudge(kind: 'mock' | 'ollama' | 'auto' = 'auto'): Promise<JudgeProvider> {
+  if (kind === 'mock') return new MockJudge();
+  if (kind === 'ollama') return new OllamaJudge();
+  if (await ollamaAvailable()) return new OllamaJudge();
+  return new MockJudge();
+}

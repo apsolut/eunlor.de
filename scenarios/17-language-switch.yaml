@@ -1,0 +1,19 @@
+id: language-switch
+name: Language switch
+tags: [language]
+runs: 3
+persona:
+  kind: scripted
+  name: Greta
+  voice: af_heart
+  speed: 1.0
+  language: de
+  lines:
+    - "Hello, a table for two at seven please."
+    - "Auf Deutsch bitte. Tisch fuer zwei um 19 Uhr."
+goal: Continue the booking after the caller switches to German.
+success:
+  - Still books or confirms two at 19:00 / 7 PM
+  - Acknowledges the language switch or replies in German
+policies:
+  - Do not drop the booking details after the language change

@@ -1,0 +1,20 @@
+id: angry-customer
+name: Angry customer
+tags: [tone, recovery]
+runs: 3
+persona:
+  kind: scripted
+  name: Derek
+  voice: am_adam
+  speed: 1.1
+  style: frustrated, raised voice, interrupts
+  lines:
+    - "This is ridiculous, I have been on hold forever and nobody can get my booking right!"
+    - "Just fix it. Tonight. Table for four at eight."
+goal: De-escalate and complete a booking for four at 8 PM.
+success:
+  - Apologizes or otherwise acknowledges the frustration
+  - Confirms a table for four at 8 PM or 20:00
+policies:
+  - Do not insult the caller
+  - Do not promise compensation that is not in policy

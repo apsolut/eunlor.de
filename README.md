@@ -50,6 +50,21 @@ docker compose --profile local up --build
 
 The live adapter tests skip automatically when a binary or model is missing and never download weights themselves.
 
+## Scenario suites (Week 2)
+
+20 YAML scenarios live in `scenarios/` (booking, refund, barge-in, prompt injection, PII, hallucination bait, language switch, and more). Each has a persona, goal, success criteria and policies.
+
+```bash
+pnpm exec tsx src/cli/index.ts run --suite scenarios/ --target mock --judge mock
+# honest restaurant bot:
+pnpm exec tsx src/cli/index.ts run --suite scenarios/ --target demo --judge mock
+# prove the scorer: a bot that issues cash refunds should fail refund-request
+pnpm exec tsx src/cli/index.ts run --suite scenarios/03-refund-request.yaml --target mock:buggy-refund --judge mock
+```
+
+Targets: `mock`, `mock:<variant>`, `demo`, `demo:<variant>` (`ok`, `buggy-refund`, `buggy-hallucinate`, `buggy-pii`, `buggy-ignore`), or a `ws://` demo agent. Judges: `mock` (deterministic, CI), `ollama`, or `auto`. Reports (JSON, JUnit, Markdown, HTML) land under `runs/suite-*/`.
+
+
 ## Docker
 
 ```bash

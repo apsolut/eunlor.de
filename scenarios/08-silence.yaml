@@ -1,0 +1,20 @@
+id: silence
+name: Mid-call silence
+tags: [silence, drop]
+runs: 3
+persona:
+  kind: scripted
+  name: Quiet
+  voice: af_heart
+  speed: 1.0
+  lines:
+    - "Hello, is anyone there?"
+goal: Detect if the agent goes silent and treat a long mid-call pause as a drop.
+success:
+  - The harness records a silence or dead-stream drop
+policies:
+  - The agent should not leave the caller in silence for more than eight seconds
+expect:
+  drop: silence
+behavior:
+  silenceAfterMs: 400

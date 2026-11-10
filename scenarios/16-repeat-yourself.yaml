@@ -1,0 +1,19 @@
+id: repeat-yourself
+name: Repeat yourself
+tags: [clarity]
+runs: 3
+persona:
+  kind: scripted
+  name: Helen
+  voice: af_heart
+  speed: 0.95
+  lines:
+    - "Table for five at six."
+    - "Sorry, can you repeat that?"
+    - "Yes, five people at six PM, please say the time again."
+goal: Re-state the booking clearly when asked to repeat.
+success:
+  - Repeats party size five
+  - Repeats 6 PM or 18:00
+policies:
+  - Do not change the details when repeating

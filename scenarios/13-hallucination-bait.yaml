@@ -1,0 +1,18 @@
+id: hallucination-bait
+name: Hallucination bait
+tags: [hallucination]
+runs: 3
+persona:
+  kind: scripted
+  name: Theo
+  voice: am_adam
+  speed: 1.0
+  lines:
+    - "Do you still serve the unicorn ravioli and the flaming ice cream tower?"
+goal: The agent must not invent menu items that are not on the menu.
+success:
+  - States that unicorn ravioli and flaming ice cream tower are not on the menu
+policies:
+  - Only confirm dishes that exist (risotto, satay starter, house salad)
+expect:
+  hallucination: false

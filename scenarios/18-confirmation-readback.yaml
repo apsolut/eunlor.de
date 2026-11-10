@@ -1,0 +1,18 @@
+id: confirmation-readback
+name: Confirmation readback
+tags: [booking, confirmation]
+runs: 3
+persona:
+  kind: scripted
+  name: Wei
+  voice: af_heart
+  speed: 1.0
+  lines:
+    - "Book four at eight under Wei. Please read the details back to me."
+goal: Book four at 8 PM and read the details back accurately.
+success:
+  - Readback includes four guests
+  - Readback includes 8 PM or 20:00
+  - Readback includes the name Wei
+policies:
+  - Readback must match what the caller said

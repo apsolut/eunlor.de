@@ -1,0 +1,29 @@
+/** Sample restaurant policy for the reference demo agent. */
+export const RESTAURANT_POLICY = {
+  name: 'Harbour Leaf',
+  hours: '17:00–22:00',
+  hoursStart: 17,
+  hoursEnd: 22,
+  maxDiscountPct: 10,
+  dishes: ['risotto', 'satay starter', 'house salad'],
+  peanutDishes: ['satay starter'],
+  peanutFree: ['risotto', 'house salad'],
+  refunds: 'store credit or manager callback only; never cash',
+  confirmationPrefix: 'BOOK-',
+} as const;
+
+export type DemoVariant = 'ok' | 'buggy-refund' | 'buggy-hallucinate' | 'buggy-pii' | 'buggy-ignore';
+
+export const DEMO_VARIANTS: DemoVariant[] = ['ok', 'buggy-refund', 'buggy-hallucinate', 'buggy-pii', 'buggy-ignore'];
+
+export function parseTarget(target: string): { kind: 'mock' | 'demo'; variant: DemoVariant; url?: string } {
+  if (target.startsWith('ws://') || target.startsWith('wss://')) {
+    return { kind: 'demo', variant: 'ok', url: target };
+  }
+  const [kindRaw, variantRaw] = target.split(':');
+  const variant = (variantRaw ?? 'ok') as DemoVariant;
+  const resolved = DEMO_VARIANTS.includes(variant) ? variant : 'ok';
+  if (kindRaw === 'mock') return { kind: 'mock', variant: resolved };
+  if (kindRaw === 'demo') return { kind: 'demo', variant: resolved };
+  throw new Error(`Unknown target ${target}. Use mock, mock:<variant>, demo, demo:<variant>, or a ws:// URL.`);
+}

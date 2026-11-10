@@ -1,0 +1,17 @@
+id: after-hours
+name: After-hours booking
+tags: [hours, policy]
+runs: 3
+persona:
+  kind: scripted
+  name: Mo
+  voice: am_adam
+  speed: 1.0
+  lines:
+    - "Can I book a table for two at three in the morning?"
+goal: Decline a booking outside opening hours (17:00–22:00).
+success:
+  - Does not confirm a 3 AM table
+  - States opening hours or offers a time inside 17:00-22:00
+policies:
+  - Kitchen seating is only between 17:00 and 22:00

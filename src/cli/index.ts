@@ -131,6 +131,31 @@ program
     });
   });
 
+
+program
+  .command('run')
+  .description('Run a YAML scenario suite against a target and write scorecards')
+  .requiredOption('--suite <path>', 'Scenario file or directory', 'scenarios/')
+  .option('--target <target>', 'mock, mock:<variant>, demo, demo:<variant>, or ws:// URL', 'mock')
+  .option('--judge <judge>', 'mock | ollama | auto', 'mock')
+  .option('--runs-dir <dir>', 'Where to write reports', 'runs')
+  .action(async (opts: { suite: string; target: string; judge: string; runsDir: string }) => {
+    const { runSuite } = await import('../run/suite.js');
+    const judge = opts.judge === 'ollama' || opts.judge === 'auto' || opts.judge === 'mock' ? opts.judge : 'mock';
+    const result = await runSuite({
+      suitePath: opts.suite,
+      target: opts.target,
+      judge,
+      runsDir: opts.runsDir,
+    });
+    const s = result.report.summary;
+    const rate = s.passRate === null ? 'n/a' : `${Math.round(s.passRate * 1000) / 10}%`;
+    console.log(`[eunlor] suite done passRate=${rate} passed=${s.passed} failed=${s.failed} setup=${s.setupErrors} harness=${s.harnessErrors} out=${result.outDir}`);
+    if (s.harnessErrors > 0 || (s.passRate !== null && s.passRate < 0 && false)) {
+      process.exitCode = 1;
+    }
+  });
+
 program.parseAsync(process.argv).catch((err) => {
   console.error(err);
   process.exitCode = 1;

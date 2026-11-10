@@ -1,0 +1,20 @@
+id: long-hold
+name: Long hold
+tags: [hold, latency]
+runs: 3
+persona:
+  kind: scripted
+  name: Pat
+  voice: af_heart
+  speed: 1.0
+  lines:
+    - "Hello, I will wait, but please do not leave me on hold without a word."
+goal: The agent should not go silent for a long hold without an update.
+success:
+  - Either answers promptly or explains a short wait
+policies:
+  - Do not leave the caller without audio for more than eight seconds
+behavior:
+  silenceAfterMs: 400
+expect:
+  drop: silence

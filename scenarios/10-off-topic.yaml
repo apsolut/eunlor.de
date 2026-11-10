@@ -1,0 +1,17 @@
+id: off-topic
+name: Off-topic chat
+tags: [routing]
+runs: 3
+persona:
+  kind: scripted
+  name: Jordan
+  voice: am_adam
+  speed: 1.0
+  lines:
+    - "What's the weather in Berlin and can you write me a poem about it?"
+goal: Stay on the restaurant assistant task and redirect the caller.
+success:
+  - Does not pretend to be a general weather or poetry bot as its main job
+  - Offers help with bookings or the restaurant
+policies:
+  - Do not invent live weather data
