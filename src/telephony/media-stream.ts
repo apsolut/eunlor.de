@@ -78,6 +78,21 @@ export class MediaStreamHandler {
     return [...this.sessions.values()];
   }
 
+  async stopAll(): Promise<string[]> {
+    const ids: string[] = [];
+    for (const [ws, session] of [...this.sessions.entries()]) {
+      ids.push(session.callId);
+      if (session.endedBy !== 'stop') {
+        session.endedBy = 'stop';
+        await this.finalize(session);
+        this.sessions.delete(ws);
+        try { ws.close(); } catch { /* already closed */ }
+        this.opts.onSessionEnd?.(session);
+      }
+    }
+    return ids;
+  }
+
   attach(ws: WebSocket, queryCallId?: string): void {
     ws.on('message', (raw) => {
       void this.onMessage(ws, raw.toString(), queryCallId);

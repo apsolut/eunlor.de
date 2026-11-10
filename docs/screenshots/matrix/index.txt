@@ -1,3 +1,5 @@
+/workspace/eunlor/docs/screenshots/matrix/overview-1440.png
+/workspace/eunlor/docs/screenshots/matrix/overview-390.png
 /workspace/eunlor/docs/screenshots/matrix/runs-populated-1440.png
 /workspace/eunlor/docs/screenshots/matrix/runs-populated-390.png
 /workspace/eunlor/docs/screenshots/matrix/suite-all-1440.png
@@ -20,6 +22,8 @@
 /workspace/eunlor/docs/screenshots/matrix/live-idle-390.png
 /workspace/eunlor/docs/screenshots/matrix/live-in-progress-1440.png
 /workspace/eunlor/docs/screenshots/matrix/live-in-progress-390.png
+/workspace/eunlor/docs/screenshots/matrix/live-ended-1440.png
+/workspace/eunlor/docs/screenshots/matrix/live-ended-390.png
 /workspace/eunlor/docs/screenshots/matrix/live-error-1440.png
 /workspace/eunlor/docs/screenshots/matrix/live-error-390.png
 /workspace/eunlor/docs/screenshots/matrix/cma-form-1440.png
@@ -30,6 +34,8 @@
 /workspace/eunlor/docs/screenshots/matrix/scenarios-populated-390.png
 /workspace/eunlor/docs/screenshots/matrix/scenarios-invalid-1440.png
 /workspace/eunlor/docs/screenshots/matrix/scenarios-invalid-390.png
+/workspace/eunlor/docs/screenshots/matrix/overview-empty-1440.png
+/workspace/eunlor/docs/screenshots/matrix/overview-empty-390.png
 /workspace/eunlor/docs/screenshots/matrix/runs-empty-1440.png
 /workspace/eunlor/docs/screenshots/matrix/runs-empty-390.png
 /workspace/eunlor/docs/screenshots/matrix/cma-error-1440.png

@@ -206,6 +206,15 @@ program
     console.log('[eunlor] gate passed');
   });
 
+program
+  .command('seed-demo')
+  .description('Write a realistic week of suite reports under the runs directory for local demos and screenshots')
+  .option('--out <dir>', 'Runs directory', 'runs')
+  .action(async (opts: { out: string }) => {
+    const { runSeedDemo } = await import('./seed-demo.js');
+    await runSeedDemo(opts.out);
+  });
+
 program.parseAsync(process.argv).catch((err) => {
   console.error(err);
   process.exitCode = 1;

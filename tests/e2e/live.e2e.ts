@@ -2,12 +2,14 @@ import { describe, expect, it } from 'vitest';
 import { startFixtureWorld, withBrowser } from './harness.js';
 
 describe('live call SSE', () => {
-  it('streams caller and bot lines and can show a disconnect state', async () => {
+  it('shows an empty state, streams a chat transcript, then an ended report link', async () => {
     const world = await startFixtureWorld();
     try {
       await withBrowser(async (page) => {
         await page.goto(`${world.server.url}/dashboard/live`, { waitUntil: 'domcontentloaded' });
-        expect(await page.locator('#log').textContent()).toMatch(/waiting for events/i);
+        await expect.poll(() => page.locator('#live-root').textContent()).toMatch(/No call is running/i);
+        expect(await page.locator('a.pill:has-text("Call my agent")').count()).toBeGreaterThan(0);
+
         const now = new Date().toISOString();
         world.server.emitTranscript({
           callId: 'live-1',
@@ -25,13 +27,22 @@ describe('live call SSE', () => {
           t_ms: 900,
           ts: now,
         });
-        await expect.poll(() => page.locator('#log').textContent()).toMatch(/booked/);
-        expect(await page.locator('#live-status').textContent()).toMatch(/in progress/i);
+        await expect.poll(() => page.locator('#live-chat').textContent()).toMatch(/booked/);
+        expect(await page.locator('#live-status').textContent()).toMatch(/Live/i);
+        expect(await page.locator('#m-ttfw').textContent()).toMatch(/ms/);
 
-        await page.evaluate(() => {
-          (window as unknown as { __liveShowError?: () => void }).__liveShowError?.();
+        world.server.endLive({
+          reportHref: '/dashboard/calls/call-pass?suite=suite-fixture',
+          judge: {
+            status: 'ok',
+            overallPass: true,
+            taskSuccess: 'Booking confirmed.',
+            hallucination: 'No invented facts.',
+            policyBreak: 'Policies held.',
+          },
         });
-        expect(await page.locator('#live-status').textContent()).toMatch(/Disconnected/i);
+        await expect.poll(() => page.locator('#live-root').textContent()).toMatch(/Open call report|Ended/i);
+        expect(await page.locator('a:has-text("Open call report")').getAttribute('href')).toMatch(/call-pass/);
       });
     } finally {
       await world.close();

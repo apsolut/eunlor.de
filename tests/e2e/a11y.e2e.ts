@@ -9,7 +9,8 @@ describe('axe and mobile targets', () => {
       await withBrowser(async (page) => {
         const base = world.server.url;
         const pages = [
-          ['runs', `${base}/dashboard`],
+          ['overview', `${base}/dashboard`],
+          ['runs', `${base}/dashboard/runs`],
           ['suite', `${base}/dashboard/runs/suite-fixture`],
           ['empty-filter', `${base}/dashboard/runs/suite-clean?filter=failed`],
           ['call', `${base}/dashboard/calls/call-pass?suite=suite-fixture`],

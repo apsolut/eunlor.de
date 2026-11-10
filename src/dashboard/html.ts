@@ -1,3 +1,10 @@
+export function logoMark(): string {
+  return `<svg class="logo-mark" viewBox="0 0 32 32" width="28" height="28" aria-hidden="true">
+    <rect x="1.25" y="1.25" width="29.5" height="29.5" rx="7" fill="none" stroke="currentColor" stroke-width="1.25"/>
+    <path d="M10 9h12.5M10 9v14M10 16h9.5M10 23h12.5" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="square" stroke-linejoin="miter"/>
+  </svg>`;
+}
+
 export function page(opts: { title: string; nav: string; body: string; userEmail?: string; authOn?: boolean }): string {
   return `<!doctype html>
 <html lang="en">
@@ -5,6 +12,7 @@ export function page(opts: { title: string; nav: string; body: string; userEmail
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>${esc(opts.title)} · Eunlor</title>
+  <link rel="icon" href="/dashboard/assets/favicon.svg" type="image/svg+xml" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=Inter:wght@400;500&display=swap" rel="stylesheet" />
@@ -14,12 +22,16 @@ export function page(opts: { title: string; nav: string; body: string; userEmail
   <a class="skip" href="#main">Skip to content</a>
   <div class="shell">
     <aside class="rail">
-      <div class="brand">
-        <div class="brand-mark">Eunlor <span>lab</span></div>
-        <div class="fig">Voice agent eval</div>
-      </div>
+      <a class="wordmark" href="/dashboard">
+        ${logoMark()}
+        <span class="wordmark-type">
+          <span class="brand-mark">Eunlor</span>
+          <span class="fig">Voice agent eval</span>
+        </span>
+      </a>
       <nav class="nav" aria-label="Primary">
-        <a href="/dashboard" class="${cls(opts.nav === 'runs')}">Runs</a>
+        <a href="/dashboard" class="${cls(opts.nav === 'overview')}">Overview</a>
+        <a href="/dashboard/runs" class="${cls(opts.nav === 'runs')}">Runs</a>
         <a href="/dashboard/live" class="${cls(opts.nav === 'live')}">Live call</a>
         <a href="/dashboard/scenarios" class="${cls(opts.nav === 'scenarios')}">Scenarios</a>
         <a href="/dashboard/call-my-agent" class="${cls(opts.nav === 'call')}">Call my agent</a>
@@ -47,7 +59,7 @@ function cls(on: boolean): string {
 }
 
 export function fmtRate(n: number | null | undefined): string {
-  if (n === null || n === undefined || Number.isNaN(n)) return 'n/a';
+  if (n === null || n === undefined || Number.isNaN(n)) return '—';
   return `${Math.round(n * 1000) / 10}%`;
 }
 

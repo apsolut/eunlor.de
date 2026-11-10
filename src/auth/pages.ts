@@ -1,4 +1,4 @@
-import { esc } from '../dashboard/html.js';
+import { esc, logoMark } from '../dashboard/html.js';
 import type { SignupMode } from './policy.js';
 import type { InviteRow } from './instance.js';
 
@@ -9,6 +9,7 @@ export function authPage(opts: { title: string; kicker?: string; body: string; w
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>${esc(opts.title)} · Eunlor</title>
+  <link rel="icon" href="/dashboard/assets/favicon.svg" type="image/svg+xml" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=Inter:wght@400;500&display=swap" rel="stylesheet" />
@@ -18,8 +19,13 @@ export function authPage(opts: { title: string; kicker?: string; body: string; w
   <a class="skip" href="#main">Skip to content</a>
   <div class="auth-shell${opts.wide ? ' wide' : ''}" id="main">
     <header class="auth-brand">
-      <div class="brand-mark">Eunlor <span>lab</span></div>
-      <div class="fig">Voice agent eval</div>
+      <a class="wordmark" href="/dashboard">
+        ${logoMark()}
+        <span class="wordmark-type">
+          <span class="brand-mark">Eunlor</span>
+          <span class="fig">Voice agent eval</span>
+        </span>
+      </a>
     </header>
     <p class="kicker">${esc(opts.kicker ?? 'Sign in')}</p>
     <h1>${esc(opts.title)}</h1>
@@ -39,7 +45,7 @@ export function loginBody(opts: {
   const next = esc(opts.next ?? '/dashboard');
   return `
     ${opts.error ? `<p class="auth-error" role="alert">${esc(opts.error)}</p>` : ''}
-    <p class="lede">Email and password, a passkey, or GitHub. Personal access tokens live under Settings after you sign in.</p>
+    <p class="lede">${opts.github ? 'Email and password, a passkey, or GitHub.' : 'Email and password, or a passkey.'} Personal access tokens live under Settings after you sign in.</p>
     <form class="auth-form" id="login-form" method="post" action="/api/eunlor/login">
       <input type="hidden" name="next" value="${next}" />
       <label>Email<input type="email" name="email" autocomplete="username webauthn" required /></label>
@@ -151,7 +157,7 @@ export function settingsBody(opts: {
   role: string;
   mode: SignupMode;
   admin: boolean;
-  keys: { id: string; name: string; start?: string; createdAt?: string }[];
+  keys: { id: string; name: string; start?: string; createdAt?: string; lastUsedAt?: string }[];
   invites: InviteRow[];
   newToken?: string;
   newInvite?: string;
@@ -162,6 +168,7 @@ export function settingsBody(opts: {
     .map(
       (k) =>
         `<tr><td data-label="Name">${esc(k.name || 'unnamed')}</td><td data-label="Prefix" class="mono">${esc(k.start ?? k.id.slice(0, 8))}</td><td data-label="Created">${esc(k.createdAt ?? '—')}</td>
+         <td data-label="Last used">${esc(k.lastUsedAt ?? 'Never')}</td>
          <td data-label="Actions"><form method="post" action="/api/eunlor/tokens/revoke"><input type="hidden" name="id" value="${esc(k.id)}" />
          <button class="pill ghost" type="submit">Revoke</button></form></td></tr>`,
     )
@@ -177,7 +184,7 @@ export function settingsBody(opts: {
     <h1>Settings</h1>
     <p class="lede">Signed in as ${esc(opts.email)} · ${esc(opts.role)}</p>
     ${opts.error ? `<p class="auth-error" role="alert">${esc(opts.error)}</p>` : ''}
-    ${opts.newToken ? `<div class="panel auth-secret"><p class="kicker">New token</p><p>Copy this now. You will not see it again.</p><p class="mono secret">${esc(opts.newToken)}</p></div>` : ''}
+    ${opts.newToken ? `<div class="panel auth-secret"><p class="kicker">New token</p><p>Copy this now. You will not see it again.</p><div class="secret-row"><p class="mono secret" id="new-token">${esc(opts.newToken)}</p><button class="pill ghost" type="button" id="copy-token">Copy</button></div></div>` : ''}
     ${opts.newInvite ? `<div class="panel auth-secret"><p class="kicker">Invite link</p><p class="mono secret">${esc(opts.newInvite)}</p></div>` : ''}
 
     <section class="panel" style="margin-bottom:24px">
@@ -195,8 +202,8 @@ export function settingsBody(opts: {
           <label>Name<input type="text" name="name" placeholder="ci-github" required /></label>
           <button class="pill" type="submit">Create token</button>
         </form>
-        <table class="grid compact"><thead><tr><th>Name</th><th>Prefix</th><th>Created</th><th></th></tr></thead>
-        <tbody>${keyRows || '<tr><td data-label="">No tokens yet.</td></tr>'}</tbody></table>
+        <table class="grid compact"><thead><tr><th>Name</th><th>Prefix</th><th>Created</th><th>Last used</th><th></th></tr></thead>
+        <tbody>${keyRows || '<tr class="empty-row"><td class="empty-cell" data-label="" colspan="5">No tokens yet.</td></tr>'}</tbody></table>
       </div>
     </section>
 
@@ -221,12 +228,20 @@ export function settingsBody(opts: {
           <button class="pill ghost" type="submit">Create invite</button>
         </form>
         <table class="grid compact"><thead><tr><th>Email</th><th>Expires</th><th>Status</th></tr></thead>
-        <tbody>${inviteRows || '<tr><td data-label="">No invites yet.</td></tr>'}</tbody></table>
+        <tbody>${inviteRows || '<tr class="empty-row"><td class="empty-cell" data-label="" colspan="3">No invites yet.</td></tr>'}</tbody></table>
       </div>
     </section>`
         : ''
     }
     <script type="module">
+      document.getElementById('copy-token')?.addEventListener('click', async (e) => {
+        const btn = e.currentTarget;
+        const text = document.getElementById('new-token')?.textContent ?? '';
+        try { await navigator.clipboard.writeText(text); } catch { /* ignore */ }
+        const prev = btn.textContent;
+        btn.textContent = 'Copied';
+        setTimeout(() => { btn.textContent = prev || 'Copy'; }, 1600);
+      });
       document.getElementById('add-passkey')?.addEventListener('click', async () => {
         const { createAuthClient } = await import('/dashboard/assets/auth-client.js');
         const client = createAuthClient({ baseURL: location.origin });

@@ -3,9 +3,10 @@ import { createReadStream, existsSync, readFileSync, readdirSync, writeFileSync 
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { listRuns, loadSuiteRun, loadCall } from './data.js';
-import { page, esc, fmtRate, td } from './html.js';
-import { renderSuiteBody, renderCallBody, statusBadge } from './views.js';
-import { loadSuite } from '../scenario/load.js';
+import { page, esc } from './html.js';
+import { renderSuiteBody, renderCallBody, renderRunsList, renderOverview } from './views.js';
+import { loadScenarioSource } from '../scenario/load.js';
+import { LiveHub } from '../live/session.js';
 
 const here = dirname(fileURLToPath(import.meta.url));
 
@@ -18,10 +19,12 @@ function view(req: FastifyRequest, opts: Parameters<typeof page>[0]): string {
 export interface DashboardOptions {
   runsDir: string;
   scenariosDir: string;
+  liveHub?: LiveHub;
 }
 
 export async function registerDashboard(app: FastifyInstance, opts: DashboardOptions): Promise<void> {
   const { runsDir, scenariosDir } = opts;
+  const liveHub = opts.liveHub ?? new LiveHub();
   if (!app.hasContentTypeParser('application/x-www-form-urlencoded')) {
     app.addContentTypeParser(
       'application/x-www-form-urlencoded',
@@ -46,38 +49,36 @@ export async function registerDashboard(app: FastifyInstance, opts: DashboardOpt
     reply.type('application/javascript').send(readFileSync(pth, 'utf8'));
   });
 
+  app.get('/dashboard/assets/live-client.js', async (_req, reply) => {
+    const pth = [join(here, 'live-client.js'), join(here, '../../src/dashboard/live-client.js')].find((c) => existsSync(c));
+    if (!pth) { reply.code(404).send('missing'); return; }
+    reply.type('application/javascript').send(readFileSync(pth, 'utf8'));
+  });
+
+  app.get('/dashboard/assets/favicon.svg', async (_req, reply) => {
+    const pth = [join(here, 'favicon.svg'), join(here, '../../src/dashboard/favicon.svg')].find((c) => existsSync(c));
+    if (!pth) { reply.code(404).send('missing'); return; }
+    reply.type('image/svg+xml').send(readFileSync(pth, 'utf8'));
+  });
+
   app.get('/dashboard', async (req, reply) => {
     const runs = listRuns(runsDir);
-    const rows = runs
-      .map(
-        (r) => `<tr>
-          ${td('Run', `<a href="${esc(r.href)}">${esc(r.title)}</a>`)}
-          ${td('Kind', esc(r.kind))}
-          ${td('Pass rate', esc(fmtRate(r.passRate)))}
-          ${td('Calls', String(r.calls))}
-          ${td('Status', statusBadge(r))}
-          ${td('Generated', esc(r.generatedAt || '—'))}
-        </tr>`,
-      )
-      .join('');
+    const scenarioCount = existsSync(scenariosDir)
+      ? readdirSync(scenariosDir).filter((f) => f.endsWith('.yaml') || f.endsWith('.yml')).length
+      : 0;
+    const user = (req as FastifyRequest & { user?: { email?: string } }).user;
     reply.type('text/html').send(
       view(req, {
-        title: 'Runs',
-        nav: 'runs',
-        body: `
-          <p class="kicker">Instrument panel</p>
-          <h1>Runs</h1>
-          <p class="lede">Every suite and standalone call stored under this machine’s runs directory. Open a row to inspect pass rate, failures, and audio.</p>
-          <section class="panel">
-            <div class="panel-hd"><h2>History</h2><span class="kicker">${runs.length} recorded</span></div>
-            ${
-              runs.length
-                ? `<table class="grid"><thead><tr><th>Run</th><th>Kind</th><th>Pass rate</th><th>Calls</th><th>Status</th><th>Generated</th></tr></thead><tbody>${rows}</tbody></table>`
-                : `<div class="empty"><p>No runs yet.</p><p>Execute <code>eunlor run --suite scenarios/ --target mock</code> or <code>eunlor call --local</code>.</p></div>`
-            }
-          </section>`,
+        title: 'Overview',
+        nav: 'overview',
+        body: renderOverview({ runs, scenarioCount, authOn: Boolean(user) }),
       }),
     );
+  });
+
+  app.get('/dashboard/runs', async (req, reply) => {
+    const runs = listRuns(runsDir);
+    reply.type('text/html').send(view(req, { title: 'Runs', nav: 'runs', body: renderRunsList(runs) }));
   });
 
   app.get('/dashboard/runs/:id', async (req, reply) => {
@@ -103,7 +104,7 @@ export async function registerDashboard(app: FastifyInstance, opts: DashboardOpt
         body: `<p class="kicker">Call inspection</p>
           <h1>Call not found</h1>
           <p class="lede">No call with this id is stored under the runs directory.</p>
-          <p class="auth-foot"><a href="/dashboard">Back to runs</a></p>`,
+          <p class="auth-foot"><a href="/dashboard/runs">Back to runs</a></p>`,
       }));
       return;
     }
@@ -130,43 +131,12 @@ export async function registerDashboard(app: FastifyInstance, opts: DashboardOpt
       view(req, {
         title: 'Live call',
         nav: 'live',
-        body: `
-          <p class="kicker" id="live-status"><span class="pulse" aria-hidden="true"></span>SSE /transcripts</p>
-          <h1>Live call</h1>
-          <p class="lede">Transcript events stream here while a call is in progress on this server.</p>
-          <section class="panel"><pre class="live-log" id="log" aria-live="polite">waiting for events…</pre></section>
-          <script>
-            const log = document.getElementById('log');
-            const status = document.getElementById('live-status');
-            const src = new EventSource('/transcripts');
-            let opened = false;
-            src.onopen = () => { opened = true; };
-            src.addEventListener('transcript', (ev) => {
-              const row = JSON.parse(ev.data);
-              const idle = log.textContent === 'waiting for events…' || log.classList.contains('is-error');
-              log.classList.remove('is-error');
-              log.textContent = (idle ? '' : log.textContent + '\\n')
-                + row.t_ms + 'ms  ' + row.speaker + '  ' + row.text;
-              status.innerHTML = '<span class="pulse" aria-hidden="true"></span>Call in progress';
-              log.dataset.state = 'live';
-              log.scrollTop = log.scrollHeight;
-            });
-            function showDisconnected() {
-              status.textContent = 'Disconnected';
-              log.classList.add('is-error');
-              if (log.dataset.state !== 'live') {
-                log.textContent = 'Disconnected from the live transcript stream. Retrying…';
-              }
-            }
-            src.onerror = () => {
-              if (!opened && src.readyState === EventSource.CONNECTING) return;
-              showDisconnected();
-            };
-            window.__liveShowError = showDisconnected;
-          </script>`,
+        body: `<div id="live-root"></div>
+          <script src="/dashboard/assets/live-client.js" defer></script>`,
       }),
     );
   });
+
 
   app.get('/dashboard/scenarios', async (req, reply) => {
     const q = (req.query as { id?: string }).id;
@@ -186,7 +156,7 @@ export async function registerDashboard(app: FastifyInstance, opts: DashboardOpt
           <p class="kicker">YAML library</p>
           <h1>Scenario editor</h1>
           <p class="lede">Edit a scenario on disk. Saves write through to <code>scenarios/</code> on this machine.</p>
-          <div class="two">
+          <div class="two align-start">
             <section class="panel"><div class="scenario-list">${links || '<div class="empty">No YAML files.</div>'}</div></section>
             <section class="panel">
               <form class="stack-form" method="post" action="/dashboard/scenarios">
@@ -207,22 +177,21 @@ export async function registerDashboard(app: FastifyInstance, opts: DashboardOpt
       reply.code(400).send('bad id');
       return;
     }
-    writeFileSync(join(scenariosDir, id), body.source ?? '');
-    // validate
     try {
-      loadSuite(join(scenariosDir, id));
+      loadScenarioSource(body.source ?? '', id);
     } catch (err) {
       reply.code(400).type('text/html').send(view(req, {
         title: 'Invalid YAML',
         nav: 'scenarios',
         body: `<p class="kicker">Scenario editor</p>
           <h1>Invalid YAML</h1>
-          <p class="lede">The file was written, but it is not a valid scenario. Fix the source and save again.</p>
+          <p class="lede">The draft was not saved. The file on disk is unchanged. Fix the source and save again.</p>
           <p class="auth-error" role="alert">${esc(err)}</p>
           <p class="auth-foot"><a href="/dashboard/scenarios?id=${encodeURIComponent(id)}">Back to the editor</a></p>`,
       }));
       return;
     }
+    writeFileSync(join(scenariosDir, id), body.source ?? '');
     reply.redirect(`/dashboard/scenarios?id=${encodeURIComponent(id)}`);
   });
 
@@ -238,7 +207,7 @@ export async function registerDashboard(app: FastifyInstance, opts: DashboardOpt
         body: `
           <p class="kicker">Outbound lab</p>
           <h1>Call my agent</h1>
-          <p class="lede">Runs a local suite row against the mock or demo target. Hosted telephony still needs a Twilio card from Alek.</p>
+          <p class="lede">Runs a local suite row against the mock or demo target. Hosted telephony still needs a funded Twilio account on this instance.</p>
           <section class="panel">
             <form class="stack-form" method="post" action="/dashboard/call-my-agent">
               <label>Scenario <select name="scenario">${options}</select></label>
@@ -305,7 +274,14 @@ export async function registerDashboard(app: FastifyInstance, opts: DashboardOpt
       }));
     }
   });
+
+  app.get('/api/live/state', async (_req, reply) => {
+    reply.send(liveHub.snapshot());
+  });
 }
+
+
+
 
 
 function readStyles(): string {

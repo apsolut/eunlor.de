@@ -4,9 +4,10 @@ import type { SuiteReport } from '../report/types.js';
 import type { Baseline } from '../report/gate.js';
 import type { CallOutcome } from '../run/outcome.js';
 import type { ScenarioResult } from '../run/scenario-runner.js';
-import type { CallView } from './data.js';
+import type { CallView, RunListItem } from './data.js';
 import { suiteLatency, topFailures } from './data.js';
 import { esc, fmtMs, fmtRate, td } from './html.js';
+import { fmtBerlin, plural, sparkline } from './format.js';
 
 export function statusBadge(r: { passRate: number | null; failed: number; status?: string }): string {
   if (r.status === 'judge_error') return `<span class="badge harness">judge error</span>`;
@@ -34,8 +35,17 @@ export function baselineDelta(report: SuiteReport, baseline?: Baseline): { pp: n
     rates.length === 0 ? null : rates.reduce((a, b) => a + b, 0) / rates.length;
   if (prev === null) return { pp: null, label: 'baseline has no rates' };
   const pp = (report.summary.passRate - prev) * 100;
-  const sign = pp > 0.05 ? '+' : '';
+  if (Math.abs(pp) < 0.05) return { pp: 0, label: 'on baseline' };
+  const sign = pp > 0 ? '+' : '';
   return { pp, label: `${sign}${pp.toFixed(1)} pp vs baseline` };
+}
+
+function prettySuiteTitle(id: string, generatedAt?: string): string {
+  if (/^suite-\d{4}-\d{2}-\d{2}T/.test(id)) {
+    const when = fmtBerlin(generatedAt) || fmtBerlin(id.slice(6).replace(/-(\d{2})Z$/, ':$1Z'));
+    return when ? `Local suite · ${when}` : 'Local suite';
+  }
+  return id;
 }
 
 export function renderSuiteBody(id: string, report: SuiteReport, filter: 'all' | 'failed' | 'flaky'): string {
@@ -49,7 +59,7 @@ export function renderSuiteBody(id: string, report: SuiteReport, filter: 'all' |
         <article class="kpi${proof ? ' proof' : ''}">
           <p class="label">Pass rate</p>
           <p class="value">${esc(fmtRate(report.summary.passRate))}</p>
-          <p class="hint">${report.summary.passed} passed · ${report.summary.failed} failed${report.summary.judgeErrors ? ` · ${report.summary.judgeErrors} judge error` : ''}</p>
+          <p class="hint">${report.summary.passed} passed · ${report.summary.failed} failed${report.summary.judgeErrors ? ` · ${plural(report.summary.judgeErrors, 'judge error')}` : ''}</p>
         </article>
         <article class="kpi">
           <p class="label">Top failure</p>
@@ -63,7 +73,7 @@ export function renderSuiteBody(id: string, report: SuiteReport, filter: 'all' |
         </article>
         <article class="kpi">
           <p class="label">Cost / baseline Δ</p>
-          <p class="value">${delta.pp === null ? '$0' : `${delta.pp >= 0 ? '+' : ''}${delta.pp.toFixed(1)} pp`}</p>
+          <p class="value">${delta.pp === null ? '$0' : Math.abs(delta.pp) < 0.05 ? '0 pp' : `${delta.pp > 0 ? '+' : ''}${delta.pp.toFixed(1)} pp`}</p>
           <p class="hint">$0 local · ${esc(delta.label)}</p>
         </article>
       </div>`;
@@ -78,13 +88,13 @@ export function renderSuiteBody(id: string, report: SuiteReport, filter: 'all' |
   const filters = `
     <div class="filters">
       ${filterLink(id, 'all', filter)} ${filterLink(id, 'failed', filter)} ${filterLink(id, 'flaky', filter)}
-      <span class="kicker">${shown.length} of ${report.scenarios.length} scenarios</span>
+      <span class="kicker">${shown.length} of ${plural(report.scenarios.length, 'scenario')}</span>
     </div>`;
 
   return `
           <p class="kicker">Suite scorecard</p>
-          <h1>${esc(id)}</h1>
-          <p class="lede">Generated ${esc(report.summary.generatedAt)}. ${report.summary.calls} calls across ${report.summary.scenarios} scenarios.</p>
+          <h1>${esc(prettySuiteTitle(id, report.summary.generatedAt))}</h1>
+          <p class="lede">Generated ${esc(fmtBerlin(report.summary.generatedAt) || 'at an unknown time')}. ${plural(report.summary.calls, 'call')} across ${plural(report.summary.scenarios, 'scenario')}.</p>
           ${kpis}
           ${filters}
           <section class="stack">${groups || '<div class="empty">No scenarios match this filter.</div>'}</section>`;
@@ -124,7 +134,7 @@ function callRow(suiteId: string, c: CallOutcome): string {
     ${td('Duration', esc(fmtMs(c.durationMs)))}
     ${td('Agent TTFW', esc(fmtMs(c.latency?.ttfwMs)))}
     ${td('Barge-in', esc(fmtMs(c.latency?.bargeInMs)))}
-    ${td('Detail', esc(c.failure?.message ?? 'ok'))}
+    ${td('Detail', esc(c.failure?.message ?? (c.verdict === 'passed' ? 'Passed' : '—')))}
   </tr>`;
 }
 
@@ -155,7 +165,7 @@ export function renderCallBody(id: string, call: CallView): string {
     })
     .join('');
   const latencyBits = [
-    `Duration ${esc(fmtMs(call.durationMs))}`,
+    `Duration ${esc(fmtMs(call.audioDurationMs ?? call.durationMs))}`,
     `Agent TTFW ${esc(fmtMs(call.ttfwMs))}`,
     `STT processing ${esc(fmtMs(call.sttProcessingMs))}`,
   ];
@@ -271,4 +281,114 @@ function renderJudge(call: CallView): string {
     <h3>${call.failure ? esc(call.failure.kind ?? 'result') : 'No judge file'}</h3>
     <p>${esc(call.failure?.message ?? 'No behavioural failure recorded.')}</p>
   </div>`;
+}
+
+
+export function renderRunsList(runs: RunListItem[]): string {
+  const suites = [...runs].filter((r) => r.kind === 'suite').sort((a, b) => a.generatedAt.localeCompare(b.generatedAt));
+  const spark = suites.length ? `<div class="trend desktop-only"><span class="kicker">Pass rate</span>${sparkline(suites.map((s) => s.passRate ?? 0))}</div>` : '';
+  const rows = runs
+    .map(
+      (r) => `<tr>
+          ${td('Run', `<a href="${esc(r.href)}">${esc(r.title)}</a>`)}
+          ${td('Kind', esc(r.kind))}
+          ${td('Pass rate', esc(fmtRate(r.passRate)))}
+          ${td('Calls', String(r.calls))}
+          ${td('Status', statusBadge(r))}
+          ${td('Generated', esc(fmtBerlin(r.generatedAt) || 'Unknown date'))}
+        </tr>`,
+    )
+    .join('');
+  return `
+          <p class="kicker">Instrument panel</p>
+          <h1>Runs</h1>
+          <p class="lede">Every suite and standalone call stored under this machine’s runs directory. Open a row to inspect pass rate, failures, and audio.</p>
+          <section class="panel">
+            <div class="panel-hd"><div class="panel-hd-lead"><h2>History</h2><span class="kicker">${plural(runs.length, 'run')}</span></div>${spark}</div>
+            ${
+              runs.length
+                ? `<table class="grid"><thead><tr><th>Run</th><th>Kind</th><th>Pass rate</th><th>Calls</th><th>Status</th><th>Generated</th></tr></thead><tbody>${rows}</tbody></table>`
+                : `<div class="empty"><p>No runs yet.</p><p>Start with <code>eunlor seed-demo</code> to populate history, run a suite, or <a href="/dashboard/call-my-agent">Call my agent</a>.</p></div>`
+            }
+          </section>`;
+}
+
+
+export function overviewPassRate(suites: { passRate: number | null; calls: number }[]): { rate: number | null; hint: string } {
+  const scored = suites.filter((s): s is typeof s & { passRate: number } => s.passRate != null);
+  if (!scored.length) return { rate: null, hint: 'No suite yet' };
+  const weight = scored.reduce((n, s) => n + Math.max(s.calls, 1), 0);
+  const rate = scored.reduce((n, s) => n + s.passRate * Math.max(s.calls, 1), 0) / weight;
+  return { rate, hint: `Weighted across ${plural(scored.length, 'suite')}` };
+}
+
+export function renderOverview(opts: { runs: RunListItem[]; scenarioCount: number; authOn: boolean }): string {
+  const { runs, scenarioCount, authOn } = opts;
+  const suites = runs.filter((r) => r.kind === 'suite');
+  const overviewRate = overviewPassRate(suites);
+  const calls = runs.reduce((n, r) => n + r.calls, 0);
+  const failed = runs.reduce((n, r) => n + r.failed, 0);
+  const chrono = [...suites].sort((a, b) => a.generatedAt.localeCompare(b.generatedAt));
+  const spark = chrono.length ? sparkline(chrono.map((s) => s.passRate ?? 0), 160, 36) : '';
+  const recent = runs
+    .slice(0, 8)
+    .map(
+      (r) => `<tr>
+        ${td('Run', `<a href="${esc(r.href)}">${esc(r.title)}</a>`)}
+        ${td('Pass rate', esc(fmtRate(r.passRate)))}
+        ${td('Status', statusBadge(r))}
+        ${td('When', esc(fmtBerlin(r.generatedAt) || 'Unknown date'))}
+      </tr>`,
+    )
+    .join('');
+  const hasRuns = runs.length > 0;
+  const checks = [
+    { done: scenarioCount > 0, text: 'Add or edit a scenario', href: '/dashboard/scenarios', hint: scenarioCount ? plural(scenarioCount, 'scenario') + ' on disk' : 'Open the editor' },
+    { done: hasRuns, text: 'Run the first suite or seed a demo', href: '/dashboard/call-my-agent', hint: hasRuns ? 'Recent runs are below' : 'eunlor seed-demo or Call my agent' },
+    { done: hasRuns, text: 'Connect a target and place a call', href: '/dashboard/call-my-agent', hint: 'Mock Harbour Leaf works with no keys' },
+    { done: authOn, text: 'Add API tokens for CI', href: '/dashboard/settings', hint: authOn ? 'Settings · personal access tokens' : 'Optional on loopback; required when you bind a public address' },
+  ];
+  const items = checks
+    .map((c) => `<li class="${c.done ? 'is-done' : ''}"><a href="${c.href}"><span class="box" aria-hidden="true"></span><span><strong>${esc(c.text)}</strong><span class="hint">${esc(c.hint)}</span></span></a></li>`)
+    .join('');
+  return `
+          <p class="kicker">Home</p>
+          <h1>Overview</h1>
+          <p class="lede">A snapshot of this Eunlor instance: latest pass rate, recent work, and the first steps on a new install.</p>
+          <div class="kpi-row">
+            <article class="kpi${(overviewRate.rate ?? 0) >= 0.8 ? ' proof' : ''}">
+              <p class="label">Recent pass rate</p>
+              <p class="value">${esc(fmtRate(overviewRate.rate))}</p>
+              <p class="hint">${esc(overviewRate.hint)}</p>
+            </article>
+            <article class="kpi">
+              <p class="label">Recorded calls</p>
+              <p class="value">${calls}</p>
+              <p class="hint">${runs.length ? `${plural(failed, 'failure')} across ${plural(runs.length, 'run')}` : 'No calls recorded'}</p>
+            </article>
+            <article class="kpi">
+              <p class="label">Trend</p>
+              <p class="value spark-wrap">${spark || '—'}</p>
+              <p class="hint">${chrono.length ? `Pass rate across ${plural(chrono.length, 'suite')}` : 'No suites yet'}</p>
+            </article>
+            <article class="kpi">
+              <p class="label">Library</p>
+              <p class="value">${scenarioCount}</p>
+              <p class="hint">${plural(scenarioCount, 'scenario')} on disk</p>
+            </article>
+          </div>
+          <div class="two overview-grid">
+            <section class="panel">
+              <div class="panel-hd"><h2>Recent runs</h2><a class="kicker" href="/dashboard/runs">View all</a></div>
+              ${
+                recent
+                  ? `<table class="grid compact"><thead><tr><th>Run</th><th>Pass rate</th><th>Status</th><th>When</th></tr></thead><tbody>${recent}</tbody></table>`
+                  : `<div class="empty"><p>No runs yet.</p><p>Start with <code>eunlor seed-demo</code> or Call my agent.</p></div>`
+              }
+            </section>
+            <section class="panel">
+              <div class="panel-hd"><h2>Getting started</h2><span class="kicker">${checks.filter((c) => c.done).length}/${checks.length}</span></div>
+              <ol class="getting-started">${items}</ol>
+            </section>
+          </div>`;
 }

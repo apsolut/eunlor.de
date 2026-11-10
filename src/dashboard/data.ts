@@ -2,6 +2,7 @@ import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { basename, join } from 'node:path';
 import type { SuiteReport } from '../report/types.js';
 import type { TranscriptLine } from '../run/outcome.js';
+import { plural } from './format.js';
 
 export interface RunListItem {
   id: string;
@@ -13,6 +14,7 @@ export interface RunListItem {
   kind: 'suite' | 'call';
   href: string;
   status?: string;
+  scenarios?: number;
 }
 
 export interface CallView {
@@ -20,6 +22,7 @@ export interface CallView {
   scenario?: string;
   verdict?: string;
   durationMs?: number;
+  audioDurationMs?: number;
   ttfwMs?: number;
   sttProcessingMs?: number;
   bargeInMs?: number;
@@ -40,15 +43,17 @@ export function listRuns(runsDir: string): RunListItem[] {
     const reportPath = join(dir, 'report.json');
     if (existsSync(reportPath)) {
       const report = readJson<SuiteReport>(reportPath);
+      const generatedAt = report.summary.generatedAt || statSync(dir).mtime.toISOString();
       items.push({
         id: name,
-        title: `Suite · ${report.summary.scenarios} scenarios`,
-        generatedAt: report.summary.generatedAt,
+        title: `Suite · ${plural(report.summary.scenarios, 'scenario')}`,
+        generatedAt,
         passRate: report.summary.passRate,
         calls: report.summary.calls,
         failed: report.summary.failed,
         kind: 'suite',
         href: `/dashboard/runs/${encodeURIComponent(name)}`,
+        scenarios: report.summary.scenarios,
       });
       continue;
     }
@@ -56,8 +61,8 @@ export function listRuns(runsDir: string): RunListItem[] {
       const meta = existsSync(join(dir, 'meta.json')) ? readJson<Record<string, unknown>>(join(dir, 'meta.json')) : {};
       items.push({
         id: name,
-        title: `Call · ${name}`,
-        generatedAt: String(meta.endedAt ?? ''),
+        title: `Call · ${String(meta.scenario ?? name)}`,
+        generatedAt: String(meta.endedAt ?? meta.startedAt ?? statSync(dir).mtime.toISOString()),
         passRate: judgePassRate(dir),
         calls: 1,
         failed: judgeFailedCount(dir),
@@ -68,7 +73,7 @@ export function listRuns(runsDir: string): RunListItem[] {
     }
   }
   const examples = join(process.cwd(), 'docs', 'examples');
-  if (process.env.EUNLOR_HIDE_EXAMPLES !== '1' && existsSync(examples)) {
+  if (process.env.EUNLOR_SHOW_EXAMPLES === '1' && existsSync(examples)) {
     for (const name of readdirSync(examples)) {
       const dir = join(examples, name);
       if (!statSync(dir).isDirectory()) continue;
@@ -77,7 +82,7 @@ export function listRuns(runsDir: string): RunListItem[] {
       items.push({
         id: name,
         title: `Example · ${name}`,
-        generatedAt: '',
+        generatedAt: statSync(dir).mtime.toISOString(),
         passRate: judgePassRate(dir),
         calls: 1,
         failed: judgeFailedCount(dir),
@@ -87,7 +92,7 @@ export function listRuns(runsDir: string): RunListItem[] {
       });
     }
   }
-  return items;
+  return items.sort((a, b) => b.generatedAt.localeCompare(a.generatedAt) || a.id.localeCompare(b.id));
 }
 
 export function loadSuiteRun(runsDir: string, id: string): SuiteReport | undefined {
@@ -117,6 +122,7 @@ export function loadCall(runsDir: string, callId: string, suiteId?: string): Cal
         scenario: call.s.name,
         verdict: call.c.verdict,
         durationMs: Math.max(call.c.durationMs ?? 0, timeline.at(-1)?.endMs ?? 0) || call.c.durationMs,
+        audioDurationMs: call.c.latency?.audioDurationMs ?? call.c.durationMs,
         ttfwMs: call.c.latency?.ttfwMs,
         sttProcessingMs: call.c.latency?.sttProcessingMs,
         bargeInMs: call.c.latency?.bargeInMs,
@@ -164,10 +170,12 @@ function callFromDir(dir: string, callId: string): CallView {
     dropAtMs: dropAt,
     ...hints,
   });
-  const durationMs = timeline.at(-1)?.endMs ?? wavMs ?? lastMs(transcript) ?? 4000;
+  const audioDurationMs = latency?.audioDurationMs ?? wavMs;
+  const durationMs = audioDurationMs ?? timeline.at(-1)?.endMs ?? lastMs(transcript) ?? 4000;
   return {
     callId,
     durationMs,
+    audioDurationMs,
     ttfwMs: latency?.ttfwMs ?? latency?.timeToFirstWordMs,
     sttProcessingMs: latency?.sttProcessingMs,
     bargeInMs: latency?.bargeInMs,

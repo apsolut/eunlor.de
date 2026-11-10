@@ -8,6 +8,8 @@ describe('dashboard and auth flows', () => {
       await withBrowser(async (page) => {
         const base = world.server.url;
         await page.goto(`${base}/dashboard`, { waitUntil: 'domcontentloaded' });
+        await expect.poll(() => page.locator('h1').textContent()).toMatch(/Overview/);
+        await page.goto(`${base}/dashboard/runs`, { waitUntil: 'domcontentloaded' });
         await expect.poll(() => page.locator('h1').textContent()).toMatch(/Runs/);
         expect(await page.locator('table.grid').count()).toBeGreaterThan(0);
 
@@ -39,7 +41,7 @@ describe('dashboard and auth flows', () => {
         expect(await page.locator('h1').textContent()).toMatch(/Call my agent/);
 
         await page.goto(`${base}/dashboard/live`, { waitUntil: 'domcontentloaded' });
-        expect(await page.locator('#log').textContent()).toMatch(/waiting for events/i);
+        await expect.poll(() => page.locator('#live-root').textContent()).toMatch(/No call is running|Live call/i);
       });
     } finally {
       await world.close();
@@ -61,7 +63,7 @@ describe('dashboard and auth flows', () => {
         await page.fill('input[name=password]', 'correct-horse-battery');
         await page.click('button[type=submit]');
         await page.waitForURL(/\/dashboard/, { timeout: 15_000 });
-        expect(await page.locator('h1').textContent()).toMatch(/Runs/);
+        expect(await page.locator('h1').textContent()).toMatch(/Overview/);
 
         await page.goto(`${base}/dashboard/settings`, { waitUntil: 'domcontentloaded' });
         expect(await page.locator('h2').allTextContents().then((t) => t.join(' '))).toMatch(/token|Passkey|Signup/i);
@@ -75,7 +77,7 @@ describe('dashboard and auth flows', () => {
     const world = await startFixtureWorld({ empty: true });
     try {
       await withBrowser(async (page) => {
-        await page.goto(`${world.server.url}/dashboard`, { waitUntil: 'domcontentloaded' });
+        await page.goto(`${world.server.url}/dashboard/runs`, { waitUntil: 'domcontentloaded' });
         expect(await page.locator('.empty').textContent()).toMatch(/No runs yet/i);
       });
     } finally {

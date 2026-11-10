@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { loadSuite } from '../src/scenario/load.js';
+import { loadSuite, loadScenarioSource } from '../src/scenario/load.js';
 import { MockJudge } from '../src/judge/mock.js';
 import { parseJudgeJson } from '../src/judge/ollama.js';
 import { demoReply, resetDemoState, parseTarget, startDemoAgent, talkToDemoAgent } from '../src/agent/demo/index.js';
@@ -127,5 +127,23 @@ describe('eunlor run --suite', () => {
 describe('scripted persona', () => {
   it('uses listed lines', () => {
     expect(scriptedLines({ kind: 'scripted', name: 'A', lines: ['Hi'] }, 'goal')).toEqual(['Hi']);
+  });
+});
+
+describe('loadScenarioSource', () => {
+  it('parses a valid draft and rejects broken YAML without needing a file', () => {
+    const ok = loadScenarioSource(`id: booking
+name: Book a table
+persona:
+  kind: scripted
+  name: Maya
+  lines: ["Hi"]
+goal: book a table
+success: [ok]
+policies: []
+`, 'draft.yaml');
+    expect(ok.id).toBe('booking');
+    expect(() => loadScenarioSource('not: valid: yaml: [', 'draft.yaml')).toThrow();
+    expect(() => loadScenarioSource('id: x\nname: y\n', 'draft.yaml')).toThrow(/missing|persona/i);
   });
 });

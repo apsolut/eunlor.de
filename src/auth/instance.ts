@@ -8,6 +8,7 @@ import { bearer } from 'better-auth/plugins/bearer';
 import { admin } from 'better-auth/plugins/admin';
 import { passkey } from '@better-auth/passkey';
 import { apiKey } from '@better-auth/api-key';
+import { initKeyMeta } from './key-meta.js';
 import { Pool } from 'pg';
 import { parseSignupMode, signupStore, type SignupMode } from './policy.js';
 
@@ -73,6 +74,7 @@ export async function createAuthRuntime(opts: CreateAuthOptions = {}): Promise<A
     database = pool;
   } else {
     const dbPath = opts.dbPath ?? env.EUNLOR_AUTH_DB ?? join(process.cwd(), 'data', 'eunlor.sqlite');
+    initKeyMeta(dbPath);
     mkdirSync(dirname(dbPath), { recursive: true });
     sqlite = openSqlite(dbPath);
     database = sqlite;

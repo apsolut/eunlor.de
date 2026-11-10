@@ -6,6 +6,8 @@ import type { AuthRuntime } from './instance.js';
 import { authPage, loginBody, signupBody, settingsBody } from './pages.js';
 import { twilioSignatureValid } from './twilio-signature.js';
 import { isLoopbackHost, signupStore } from './policy.js';
+import { rememberPrefix, touchKey, keyMeta } from './key-meta.js';
+import { fmtBerlin } from '../dashboard/format.js';
 
 export interface SessionUser {
   id: string;
@@ -36,6 +38,7 @@ export async function resolveUser(
       const key = verified?.key ?? verified?.data?.key;
       const userId = key?.userId ?? key?.referenceId;
       if (verified?.valid && userId) {
+        if (key?.id) touchKey(String(key.id));
         return { id: String(userId), email: undefined, role: 'member', name: key?.name };
       }
     } catch {
@@ -82,18 +85,7 @@ function isPublicPath(url: string): boolean {
 }
 
 function formatShortDate(value: string | Date): string {
-  const dt = value instanceof Date ? value : new Date(value);
-  if (Number.isNaN(dt.getTime())) return String(value);
-  const parts = new Intl.DateTimeFormat('en-GB', {
-    timeZone: 'Europe/Berlin',
-    year: 'numeric',
-    month: 'short',
-    day: '2-digit',
-    hour: '2-digit',
-    minute: '2-digit',
-    hour12: false,
-  }).format(dt);
-  return `${parts} Berlin`;
+  return fmtBerlin(value) || 'Unknown date';
 }
 
 export function twilioPath(url: string): boolean {
@@ -268,12 +260,16 @@ export async function registerAuth(app: FastifyInstance, runtime: AuthRuntime, o
         query: { limit: 50 },
       });
       const list = Array.isArray(listed) ? listed : (listed as { apiKeys?: unknown[] })?.apiKeys ?? [];
-      keys = (list as { id: string; name?: string; start?: string; prefix?: string; createdAt?: string | Date }[]).map((k) => ({
-        id: k.id,
-        name: k.name ?? 'unnamed',
-        start: k.start ?? k.prefix,
-        createdAt: k.createdAt ? formatShortDate(k.createdAt) : undefined,
-      }));
+      keys = (list as { id: string; name?: string; start?: string; prefix?: string; createdAt?: string | Date }[]).map((k) => {
+        const meta = keyMeta(k.id);
+        return {
+          id: k.id,
+          name: k.name ?? 'unnamed',
+          start: meta.displayPrefix ?? k.start ?? k.prefix,
+          createdAt: k.createdAt ? formatShortDate(k.createdAt) : undefined,
+          lastUsedAt: meta.lastUsedAt ? formatShortDate(meta.lastUsedAt) : 'Never',
+        };
+      });
     } catch {
       keys = [];
     }
@@ -313,6 +309,8 @@ export async function registerAuth(app: FastifyInstance, runtime: AuthRuntime, o
         body: { name: formName, userId: user.id, expiresIn: 60 * 60 * 24 * 365, rateLimitEnabled: false },
       });
       const token = (created as { key?: string }).key;
+      const id = (created as { id?: string }).id;
+      if (token && id) rememberPrefix(id, token);
       if (wantsHtml(req) || String(req.headers['content-type'] ?? '').includes('form')) {
         return reply.redirect(`/dashboard/settings?newToken=${encodeURIComponent(token ?? '')}`);
       }

@@ -33,9 +33,11 @@ policies:
         await page.fill('textarea[name=source]', 'not: valid: yaml: [');
         await Promise.all([page.waitForNavigation(), page.click('button[type=submit]')]);
         expect(await page.locator('h1').textContent()).toMatch(/Invalid YAML/i);
+        expect(await page.locator('body').textContent()).toMatch(/unchanged/i);
         expect(await page.locator('a:has-text("Back to the editor")').getAttribute('href')).toMatch(
           /scenarios\?id=01-booking\.yaml/,
         );
+        expect(readFileSync(join(world.scenariosDir, '01-booking.yaml'), 'utf8')).toMatch(/eight/);
       });
     } finally {
       await world.close();

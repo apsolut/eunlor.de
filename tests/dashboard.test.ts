@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { mkdtempSync, mkdirSync, writeFileSync, rmSync } from 'node:fs';
+import { mkdtempSync, mkdirSync, writeFileSync, rmSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { startServer } from '../src/server.js';
@@ -8,7 +8,7 @@ import { buildSuiteReport } from '../src/report/types.js';
 import { writeJsonReport } from '../src/report/json.js';
 import type { ScenarioResult } from '../src/run/scenario-runner.js';
 import { buildTimeline, estimateUtteranceMs } from '../src/dashboard/data.js';
-import { renderCallBody } from '../src/dashboard/views.js';
+import { renderCallBody, overviewPassRate } from '../src/dashboard/views.js';
 import type { CallView } from '../src/dashboard/data.js';
 
 describe('dashboard', () => {
@@ -74,6 +74,7 @@ describe('dashboard', () => {
     try {
       const pages = [
         '/dashboard',
+        '/dashboard/runs',
         '/dashboard/runs/suite-fixture',
         '/dashboard/calls/call-abc?suite=suite-fixture',
         '/dashboard/live',
@@ -212,5 +213,55 @@ describe('call timeline and judge evidence', () => {
     expect(citedHtml).toContain('class="chip"');
     expect(citedHtml).toContain('free meal');
     expect(citedHtml).toContain('<q>');
+  });
+});
+
+describe('scenario editor POST', () => {
+  it('rejects invalid YAML and leaves the on-disk file unchanged', async () => {
+    const root = mkdtempSync(join(tmpdir(), 'eunlor-scen-'));
+    const runsDir = join(root, 'runs');
+    const scenariosDir = join(root, 'scenarios');
+    mkdirSync(runsDir);
+    mkdirSync(scenariosDir);
+    const original = `id: booking\nname: booking\npersona:\n  kind: scripted\n  name: Caller\n  lines: [\"Hi\"]\ngoal: book a table\nsuccess: [booking reference]\npolicies: []\n`;
+    const file = join(scenariosDir, '01-booking.yaml');
+    writeFileSync(file, original);
+    const providers = createMockProviders();
+    const server = await startServer({
+      host: '127.0.0.1',
+      port: 0,
+      runsDir,
+      scenariosDir,
+      sttProvider: providers.stt,
+    });
+    try {
+      const res = await fetch(`${server.url}/dashboard/scenarios`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/x-www-form-urlencoded' },
+        body: new URLSearchParams({ id: '01-booking.yaml', source: 'not: valid: yaml: [' }).toString(),
+        redirect: 'manual',
+      });
+      expect(res.status).toBe(400);
+      const html = await res.text();
+      expect(html).toMatch(/not saved/i);
+      expect(html).toMatch(/unchanged/i);
+      expect(readFileSync(file, 'utf8')).toBe(original);
+    } finally {
+      await server.close();
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+});
+
+describe('overview pass rate', () => {
+  it('weights suites by call count so a single failing run cannot zero the hero', () => {
+    const r = overviewPassRate([
+      { passRate: 0, calls: 1 },
+      { passRate: 1, calls: 10 },
+      { passRate: 0.9, calls: 9 },
+    ]);
+    expect(r.rate).toBeCloseTo((0 * 1 + 1 * 10 + 0.9 * 9) / 20);
+    expect(r.hint).toMatch(/3 suites/);
+    expect(overviewPassRate([]).rate).toBeNull();
   });
 });

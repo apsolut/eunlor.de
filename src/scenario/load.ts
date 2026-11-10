@@ -3,10 +3,13 @@ import { extname, join } from 'node:path';
 import { load } from 'js-yaml';
 import type { ScenarioSpecFile } from './types.js';
 
-export function loadScenarioFile(path: string): ScenarioSpecFile {
-  const raw = readFileSync(path, 'utf8');
+export function loadScenarioSource(raw: string, label = 'draft'): ScenarioSpecFile {
   const data = load(raw);
-  return validateScenario(data, path);
+  return validateScenario(data, label);
+}
+
+export function loadScenarioFile(path: string): ScenarioSpecFile {
+  return loadScenarioSource(readFileSync(path, 'utf8'), path);
 }
 
 export function loadSuite(dirOrFile: string): ScenarioSpecFile[] {

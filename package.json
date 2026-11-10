@@ -11,7 +11,7 @@
     "eunlor": "./dist/cli/index.js"
   },
   "scripts": {
-    "build": "tsc -p tsconfig.json && mkdir -p dist/dashboard && cp src/dashboard/styles.css src/dashboard/auth-client.js dist/dashboard/",
+    "build": "tsc -p tsconfig.json && mkdir -p dist/dashboard && cp src/dashboard/styles.css src/dashboard/auth-client.js src/dashboard/live-client.js src/dashboard/favicon.svg dist/dashboard/",
     "dev": "tsx src/cli/index.ts",
     "start": "node dist/cli/index.js",
     "test": "vitest run",
@@ -19,7 +19,8 @@
     "call": "tsx src/cli/index.ts call",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "suite": "tsx src/cli/index.ts run --suite scenarios/ --target mock --judge mock",
-    "test:e2e": "vitest run --config vitest.e2e.config.ts"
+    "test:e2e": "vitest run --config vitest.e2e.config.ts",
+    "seed-demo": "tsx src/cli/index.ts seed-demo"
   },
   "dependencies": {
     "@better-auth/api-key": "^1.7.19",

@@ -38,7 +38,7 @@ describe('auth signup and invite', () => {
         await g.fill('input[name=password]', 'correct-horse-battery');
         await g.click('button[type=submit]');
         await g.waitForURL(/\/dashboard/, { timeout: 15_000 });
-        expect(await g.locator('h1').textContent()).toMatch(/Runs/);
+        expect(await g.locator('h1').textContent()).toMatch(/Overview/);
         await guest.close();
 
         await page.goto(`${base}/dashboard/settings`, { waitUntil: 'domcontentloaded' });

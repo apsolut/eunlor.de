@@ -34,6 +34,8 @@ export interface CallLatency {
   /** Time from barge-in / interruption to the bot yielding, when measured. */
   bargeInMs?: number;
   turnCount?: number;
+  /** Inbound recording length, when a WAV was captured. */
+  audioDurationMs?: number;
 }
 
 export interface CallOutcome {

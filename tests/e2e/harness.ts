@@ -8,6 +8,7 @@ import { buildSuiteReport } from '../../src/report/types.js';
 import { writeJsonReport } from '../../src/report/json.js';
 import type { ScenarioResult } from '../../src/run/scenario-runner.js';
 import type { CallOutcome } from '../../src/run/outcome.js';
+import { seedDemo } from '../../src/cli/seed-demo.js';
 
 export const chromePath = process.env.EUNLOR_CHROME ??
   (existsSync('/usr/bin/google-chrome')
@@ -163,6 +164,7 @@ export async function startFixtureWorld(opts?: { auth?: boolean; empty?: boolean
       buildSuiteReport([booking], '2026-11-10T00:00:00.000Z'),
       join(cleanDir, 'report.json'),
     );
+    seedDemo(runsDir);
   }
 
   const prev = { ...process.env };
@@ -176,8 +178,8 @@ export async function startFixtureWorld(opts?: { auth?: boolean; empty?: boolean
     delete process.env.EUNLOR_AUTH;
     delete process.env.EUNLOR_AUTH_DB;
   }
-  if (opts?.empty) process.env.EUNLOR_HIDE_EXAMPLES = '1';
-  else delete process.env.EUNLOR_HIDE_EXAMPLES;
+  if (opts?.empty) process.env.EUNLOR_SHOW_EXAMPLES = '0';
+  else delete process.env.EUNLOR_SHOW_EXAMPLES;
 
   const providers = createMockProviders();
   const server = await startServer({

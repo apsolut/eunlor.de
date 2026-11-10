@@ -11,6 +11,7 @@ import { registerDashboard } from './dashboard/routes.js';
 import formbody from '@fastify/formbody';
 import { authEnabled, assertAuthBind } from './auth/policy.js';
 import type { AuthRuntime } from './auth/instance.js';
+import { LiveHub } from './live/session.js';
 
 export interface ServerOptions {
   host?: string;
@@ -31,6 +32,8 @@ export interface EunlorServer {
   close: () => Promise<void>;
   onTranscript: (cb: (ev: TranscriptEvent) => void) => () => void;
   emitTranscript: (ev: TranscriptEvent) => void;
+  endLive: (opts?: { reportHref?: string; judge?: import('./live/session.js').LiveJudgePreview }) => void;
+  startLive: (meta?: import('./live/session.js').LiveStartMeta) => void;
 }
 
 /**
@@ -61,7 +64,17 @@ export async function startServer(opts: ServerOptions): Promise<EunlorServer> {
     runtime = await createAuthRuntime({ baseURL: publicBase });
     await registerAuth(app, runtime, { publicBaseUrl: publicBase, bindHost: host, runsDir });
   }
-  await registerDashboard(app, { runsDir, scenariosDir });
+  const liveHub = new LiveHub();
+  await registerDashboard(app, { runsDir, scenariosDir, liveHub });
+
+  app.post('/api/live/stop', async (_req, _reply) => {
+    await mediaHandler.stopAll();
+    const current = liveHub.snapshot();
+    if (current.status === 'live' || current.status === 'disconnected') {
+      liveHub.end({ reportHref: current.reportHref, judge: current.judge });
+    }
+    return liveHub.snapshot();
+  });
 
   const transcriptListeners = new Set<(ev: TranscriptEvent) => void>();
   const liveSockets = new Set<WebSocket>();
@@ -70,6 +83,17 @@ export async function startServer(opts: ServerOptions): Promise<EunlorServer> {
     runsDir,
     sttProvider: opts.sttProvider,
     silenceMs: opts.silenceMs,
+    onSessionStart: (session) => {
+      liveHub.start({
+        callId: session.callId,
+        scenario: 'Live call',
+        persona: 'Caller',
+        target: opts.sttProvider.name,
+      });
+    },
+    onSessionEnd: (session) => {
+      liveHub.end({ reportHref: `/dashboard/calls/${encodeURIComponent(session.callId)}` });
+    },
   });
 
   const originalAttach = mediaHandler.attach.bind(mediaHandler);
@@ -92,6 +116,7 @@ export async function startServer(opts: ServerOptions): Promise<EunlorServer> {
     for (const sock of liveSockets) {
       if (sock.readyState === sock.OPEN) sock.send(payload);
     }
+    liveHub.ingestTranscript(ev);
   }
 
   function wireSink(sink: TranscriptSink): void {
@@ -145,9 +170,15 @@ export async function startServer(opts: ServerOptions): Promise<EunlorServer> {
     const onEv = (ev: TranscriptEvent) => {
       reply.raw.write(`event: transcript\ndata: ${JSON.stringify(ev)}\n\n`);
     };
+    const onLive = (state: import('./live/session.js').LiveState) => {
+      reply.raw.write(`event: live\ndata: ${JSON.stringify(state)}\n\n`);
+    };
     transcriptListeners.add(onEv);
+    const unsubLive = liveHub.subscribe(onLive);
+    onLive(liveHub.snapshot());
     req.raw.on('close', () => {
       transcriptListeners.delete(onEv);
+      unsubLive();
     });
   });
 
@@ -172,6 +203,8 @@ export async function startServer(opts: ServerOptions): Promise<EunlorServer> {
       return () => transcriptListeners.delete(cb);
     },
     emitTranscript: publishTranscript,
+    endLive: (opts) => liveHub.end(opts),
+    startLive: (meta) => liveHub.start(meta),
   };
 }
 

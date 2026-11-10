@@ -28,6 +28,9 @@ async function main() {
     await withBrowser(async (page) => {
       const base = populated.server.url;
       await page.goto(`${base}/dashboard`, { waitUntil: 'domcontentloaded' });
+      await shot(page, 'overview');
+
+      await page.goto(`${base}/dashboard/runs`, { waitUntil: 'domcontentloaded' });
       await shot(page, 'runs-populated');
 
       await page.goto(`${base}/dashboard/runs/suite-fixture`, { waitUntil: 'domcontentloaded' });
@@ -59,6 +62,13 @@ async function main() {
       await shot(page, 'live-idle');
 
       const now = new Date().toISOString();
+      populated.server.startLive({
+        callId: 'live-demo',
+        scenario: 'Book a table',
+        persona: 'Maya',
+        target: 'mock (Harbour Leaf)',
+        startedAt: new Date(Date.now() - 87_000).toISOString(),
+      });
       populated.server.emitTranscript({
         callId: 'live-demo',
         t_ms: 200,
@@ -71,14 +81,39 @@ async function main() {
         callId: 'live-demo',
         t_ms: 900,
         speaker: 'bot',
+        text: "You're booked for 2 at…",
+        isFinal: false,
+        ts: now,
+      });
+      await page.waitForFunction(() => (document.getElementById('live-chat')?.textContent ?? '').includes('booked'), {
+        timeout: 8_000,
+      });
+      await shot(page, 'live-in-progress');
+
+      populated.server.emitTranscript({
+        callId: 'live-demo',
+        t_ms: 900,
+        speaker: 'bot',
         text: "You're booked for 2 at 7 PM. Confirmation BOOK-1001.",
         isFinal: true,
         ts: now,
       });
-      await page.waitForFunction(() => (document.getElementById('log')?.textContent ?? '').includes('booked'), {
+      await page.waitForFunction(() => (document.getElementById('live-chat')?.textContent ?? '').includes('BOOK-1001'), {
         timeout: 8_000,
       });
-      await shot(page, 'live-in-progress');
+
+      populated.server.endLive({
+        reportHref: '/dashboard/calls/call-pass?suite=suite-fixture',
+        judge: {
+          status: 'ok',
+          overallPass: true,
+          taskSuccess: 'Booking confirmed.',
+          hallucination: 'No invented facts.',
+          policyBreak: 'Policies held.',
+        },
+      });
+      await page.waitForFunction(() => (document.body.innerText ?? '').includes('Open call report'), { timeout: 8_000 });
+      await shot(page, 'live-ended');
 
       await page.evaluate(() => {
         (window as unknown as { __liveShowError?: () => void }).__liveShowError?.();
@@ -109,6 +144,8 @@ async function main() {
   try {
     await withBrowser(async (page) => {
       await page.goto(`${empty.server.url}/dashboard`, { waitUntil: 'domcontentloaded' });
+      await shot(page, 'overview-empty');
+      await page.goto(`${empty.server.url}/dashboard/runs`, { waitUntil: 'domcontentloaded' });
       await shot(page, 'runs-empty');
     });
   } finally {
