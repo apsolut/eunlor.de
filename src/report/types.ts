@@ -27,7 +27,7 @@ export interface SuiteReport {
 export function buildSuiteReport(scenarios: ScenarioResult[], generatedAt = new Date().toISOString(), meta?: { label?: string; target?: string }): SuiteReport {
   const calls = scenarios.flatMap((s) => s.calls);
   const passed = calls.filter((c) => c.verdict === 'passed').length;
-  const failed = calls.filter((c) => c.verdict === 'failed').length;
+  const failed = calls.filter((c) => c.verdict === 'failed' || (c.verdict as string) === 'drop').length;
   const setupErrors = calls.filter((c) => c.verdict === 'setup_error').length;
   const harnessErrors = calls.filter((c) => c.verdict === 'harness_error').length;
   const judgeErrors = calls.filter((c) => c.verdict === 'judge_error').length;

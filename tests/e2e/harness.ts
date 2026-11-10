@@ -122,7 +122,7 @@ export async function startFixtureWorld(opts?: { auth?: boolean; empty?: boolean
           callId: `drop-${n}`,
           scenarioId: 'mid-call-silence',
           runIndex: n,
-          verdict: 'drop',
+          verdict: 'failed',
           durationMs: 500,
           failure: { kind: 'drop', atMs: 400, message: 'Call dropped (silence)' },
           transcript: [line(80, 'caller', 'Hello? I would like to check my reservation.')],

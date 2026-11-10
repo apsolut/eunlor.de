@@ -55,7 +55,7 @@ export function renderSuiteBody(id: string, report: SuiteReport, filter: 'all' |
         <article class="kpi${proof ? ' proof' : ''}">
           <p class="label">Pass rate</p>
           <p class="value">${esc(fmtRate(report.summary.passRate))}</p>
-          <p class="hint">${report.summary.passed} passed · ${report.summary.failed} failed${report.summary.judgeErrors ? ` · ${plural(report.summary.judgeErrors, 'judge error')}` : ''}</p>
+          <p class="hint">${report.summary.passed} passed · ${report.summary.failed} failed of ${report.summary.scored} scored${report.summary.judgeErrors ? ` · ${plural(report.summary.judgeErrors, 'judge error')}` : ''}${report.summary.calls !== report.summary.scored + report.summary.judgeErrors + report.summary.setupErrors + report.summary.harnessErrors ? ` · ${plural(report.summary.calls, 'call')} total` : ''}</p>
         </article>
         <article class="kpi">
           <p class="label">Top failure</p>
@@ -130,8 +130,19 @@ function callRow(suiteId: string, c: CallOutcome): string {
     ${td('Duration', esc(fmtMs(c.durationMs)))}
     ${td('Agent TTFW', esc(fmtMs(c.latency?.ttfwMs)))}
     ${td('Barge-in', esc(fmtMs(c.latency?.bargeInMs)))}
-    ${td('Detail', esc(c.failure?.message ?? (c.verdict === 'passed' ? 'Passed' : '—')))}
+    ${td('Detail', esc(callDetail(c)))}
   </tr>`;
+}
+
+function callDetail(c: CallOutcome): string {
+  if (c.failure?.message) return c.failure.message;
+  if (c.verdict === 'passed') return 'Passed';
+  const j = c.judge as { reason?: string; error?: string; taskSuccess?: { reason?: string } } | undefined;
+  if (j?.taskSuccess?.reason) return j.taskSuccess.reason;
+  if (j?.reason) return String(j.reason);
+  if (j?.error) return String(j.error);
+  if (c.verdict === 'judge_error') return 'Judge did not return a usable rubric';
+  return 'Failed';
 }
 
 export function labelVerdict(v: string): string {
