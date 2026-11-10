@@ -20,6 +20,8 @@ export interface SuiteRunOptions {
   suitePath: string;
   target?: string;
   judge?: 'mock' | 'ollama' | 'auto';
+  judgeModel?: string;
+  fast?: boolean;
   label?: string;
   targetName?: string;
   runsDir?: string;
@@ -35,7 +37,7 @@ export interface SuiteRunResult {
 export async function runSuite(opts: SuiteRunOptions): Promise<SuiteRunResult> {
   const scenarios = loadSuite(opts.suitePath);
   const target = parseTarget(opts.target ?? 'mock');
-  const judge = await createJudge(opts.judge ?? 'mock');
+  const judge = await createJudge(opts.judge ?? 'mock', { model: opts.judgeModel, fast: opts.fast });
   let demo: DemoAgentServer | undefined;
   if (target.kind === 'demo' && !target.url) {
     demo = await startDemoAgent({ variant: target.variant });

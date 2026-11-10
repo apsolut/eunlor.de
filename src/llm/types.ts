@@ -3,6 +3,8 @@ export interface LlmCompleteOptions {
   system?: string;
   /** Ollama `format`: "json" or a JSON Schema object. */
   format?: 'json' | Record<string, unknown>;
+  temperature?: number;
+  numPredict?: number;
 }
 
 /** Local or hosted LLM used as a judge or persona brain. */

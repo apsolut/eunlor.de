@@ -48,7 +48,10 @@ export class OllamaLlmProvider implements LlmProvider {
         messages,
         stream: false,
         format: completeOpts.format ?? undefined,
-        options: { num_predict: 220 },
+        options: {
+          num_predict: completeOpts.numPredict ?? 220,
+          temperature: completeOpts.temperature ?? 0,
+        },
       }),
       signal: AbortSignal.timeout(timeoutMs),
     });

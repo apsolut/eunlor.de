@@ -95,3 +95,14 @@ describe('judge JSON', () => {
     expect(silence.pass).toBe(true);
   });
 });
+
+import { FAST_OLLAMA_JUDGE_MODEL, DEFAULT_OLLAMA_JUDGE_MODEL, JUDGE_RUBRIC } from '../src/judge/rubric.js';
+
+describe('judge model defaults', () => {
+  it('keeps llama3.2:1b as the --fast judge and ships a few-shot rubric', () => {
+    expect(FAST_OLLAMA_JUDGE_MODEL).toBe('llama3.2:1b');
+    expect(DEFAULT_OLLAMA_JUDGE_MODEL).toMatch(/qwen2\.5:(3|7)b/);
+    expect(JUDGE_RUBRIC).toMatch(/Few-shot examples/);
+    expect(JUDGE_RUBRIC).toMatch(/evidence|quotes the bot|MUST include a short quote/i);
+  });
+});

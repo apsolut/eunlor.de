@@ -158,6 +158,8 @@ program
   .requiredOption('--suite <path>', 'Scenario file or directory', 'scenarios/')
   .option('--target <target>', 'mock, mock:<variant>, demo, demo:<variant>, or ws:// URL', 'mock')
   .option('--judge <judge>', 'mock | ollama | auto', 'mock')
+  .option('--fast', 'Use the small llama3.2:1b judge (only with --judge ollama or auto)', false)
+  .option('--judge-model <model>', 'Ollama tag for the LLM judge (overrides --fast and EUNLOR_OLLAMA_JUDGE_MODEL)')
   .option('--label <label>', 'Suite label written into the report')
   .option('--target-name <name>', 'Target name shown on the leaderboard')
   .option('--runs-dir <dir>', 'Where to write reports', 'runs')
@@ -165,7 +167,7 @@ program
   .option('--api-url <url>', 'Base URL for --upload (defaults to PUBLIC_BASE_URL, EUNLOR_API_URL, or 127.0.0.1:EUNLOR_PORT)', defaultApiUrl())
   .option('--token <token>', 'Personal access token for --upload', process.env.EUNLOR_API_TOKEN)
   .option('--local', 'Use Kokoro + whisper.cpp + Ollama against the Harbour Leaf demo WebSocket', false)
-  .action(async (opts: { suite: string; target: string; judge: string; label?: string; targetName?: string; runsDir: string; upload?: boolean; apiUrl?: string; token?: string; local?: boolean }) => {
+  .action(async (opts: { suite: string; target: string; judge: string; fast?: boolean; judgeModel?: string; label?: string; targetName?: string; runsDir: string; upload?: boolean; apiUrl?: string; token?: string; local?: boolean }) => {
     if (opts.local) {
       const { runDemoLocal } = await import('../run/demo-local.js');
       const result = await runDemoLocal({
@@ -185,6 +187,8 @@ program
       suitePath: opts.suite,
       target: opts.target,
       judge,
+      fast: opts.fast,
+      judgeModel: opts.judgeModel,
       label: opts.label,
       targetName: opts.targetName,
       runsDir: opts.runsDir,
