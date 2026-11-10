@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <title>Harbour Leaf voice fixture</title>
+  <script>
+    // Fingerprint stand-in for a Vapi-like snippet. Tests never load a third-party CDN.
+    window.Vapi = { stub: true };
+  </script>
+  <script data-vapi="true">/* local fixture, not cdn.vapi.ai */</script>
+</head>
+<body>
+  <h1>Harbour Leaf</h1>
+  <button id="start-voice" aria-label="Start voice call">Start voice call</button>
+  <audio id="bot" controls></audio>
+  <pre id="log"></pre>
+  <script>
+    const log = document.getElementById('log');
+    document.getElementById('start-voice').addEventListener('click', async () => {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      const pc = new RTCPeerConnection();
+      stream.getTracks().forEach((t) => pc.addTrack(t, stream));
+      // Loopback: play the mic stream on the bot audio element.
+      const [track] = stream.getAudioTracks();
+      document.getElementById('bot').srcObject = new MediaStream([track]);
+      log.textContent = 'mic+peer ready tracks=' + stream.getAudioTracks().length;
+    });
+  </script>
+</body>
+</html>

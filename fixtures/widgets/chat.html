@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8" /><title>Harbour Leaf text fixture</title></head>
+<body>
+  <h1>Chat</h1>
+  <div id="thread"></div>
+  <input id="box" type="text" aria-label="Message" />
+  <button id="send">Send</button>
+  <script>
+    const thread = document.getElementById('thread');
+    document.getElementById('send').addEventListener('click', () => {
+      const input = document.getElementById('box');
+      const user = document.createElement('p');
+      user.textContent = input.value;
+      thread.appendChild(user);
+      const bot = document.createElement('p');
+      bot.dataset.role = 'bot';
+      bot.className = 'bot';
+      bot.textContent = "Harbour Leaf is open 17:00–22:00. I can book that for you.";
+      thread.appendChild(bot);
+    });
+  </script>
+</body>
+</html>
