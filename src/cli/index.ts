@@ -22,6 +22,7 @@ Examples:
   eunlor run --suite scenarios/ --target mock --judge mock
   eunlor run --suite scenarios/01-book-table.yaml --target demo --local
   eunlor call --mock
+  eunlor tunnel --port 8080
   eunlor seed-demo
   eunlor report --leaderboard
 `);
@@ -319,6 +320,15 @@ program
     const roots = opts.runsDir.split(',').map((s) => s.trim()).filter(Boolean);
     const board = writeLeaderboard({ roots, outFile: opts.out, cwd: process.cwd(), includeReference: opts.reference });
     console.log(`[eunlor] leaderboard ${board.targets.length} target(s) from ${board.targets.reduce((n, t) => n + t.runs.length, 0)} report(s) → ${opts.out}`);
+  });
+
+program
+  .command('tunnel')
+  .description('Start an ngrok HTTPS tunnel and print PUBLIC_BASE_URL (for live Twilio calls)')
+  .option('--port <port>', 'Local port to expose', process.env.PORT ?? '8080')
+  .action(async (opts: { port: string }) => {
+    const { runTunnel } = await import('./tunnel.js');
+    await runTunnel({ port: Number(opts.port) });
   });
 
 program

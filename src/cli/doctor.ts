@@ -117,7 +117,7 @@ export async function runDoctor(): Promise<{ ok: boolean; rows: DoctorRow[] }> {
     detail: publicBase
       ? 'set'
       : twilioSidSet
-        ? 'unset (required for live Twilio Media Streams; use a cloudflared or ngrok HTTPS URL)'
+        ? 'unset (required for live Twilio Media Streams; run `eunlor tunnel` or use an ngrok/cloudflared HTTPS URL)'
         : 'unset (ok for mock / local mode)',
   });
 

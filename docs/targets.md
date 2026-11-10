@@ -16,15 +16,28 @@ Hosted telephony (Twilio Media Streams) needs a funded account — trial account
 
 To put the local Harbour Leaf bot on your Twilio number and call it from Eunlor (a self-test with one number):
 
-1. Start a tunnel: `cloudflared tunnel --url http://127.0.0.1:8080` and export `PUBLIC_BASE_URL` to the HTTPS URL it prints. Do not commit that URL.
-2. Export `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN`, `TWILIO_FROM_NUMBER`, and optionally `TWILIO_PHONE_NUMBER_SID` (so Eunlor can point the number at `/inbound/twiml` for the call and clear it afterwards).
-3. `pnpm eunlor doctor && pnpm eunlor call "$TWILIO_FROM_NUMBER" --scenario scenarios/01-book-table.yaml --timeout 90000`
+1. Start a public HTTPS tunnel to the Eunlor port and export `PUBLIC_BASE_URL`. Preferred: `eunlor tunnel --port 8080` (ngrok), or `ngrok http 8080` and read the https URL from `http://127.0.0.1:4040/api/tunnels`. Fallback: `cloudflared tunnel --url http://127.0.0.1:8080`. Do not commit the tunnel URL or an ngrok authtoken.
+2. Export `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN`, `TWILIO_FROM_NUMBER`, and optionally `TWILIO_PHONE_NUMBER_SID` (so Eunlor can point the number at `/inbound/twiml` for the call and clear it afterwards). `TWILIO_FROM_NUMBER` must be a number purchased or verified on the same account (Twilio **21210** otherwise).
+3. Confirm the public origin is reachable *before* placing a call: `curl -sS -o /dev/null -w '%{http_code}\n' -H 'ngrok-skip-browser-warning: 1' "$PUBLIC_BASE_URL/health"` must print `200`.
+4. `pnpm eunlor doctor && pnpm eunlor call "$TWILIO_FROM_NUMBER" --scenario scenarios/01-book-table.yaml --timeout 90000 --time-limit 60`
 
 The inbound bot greets, transcribes the caller with whisper.cpp, asks Harbour Leaf (Ollama or the rule brain), and speaks the reply with Kokoro. The evaluator records the callee audio, the live dashboard at `/dashboard/live`, and a scorecard under `runs/`.
 
 `eunlor call` also accepts `--time-limit <sec>` (Twilio `TimeLimit`, a hard cap on the PSTN call). When the destination is not your own Twilio number, the inbound Harbour Leaf webhook is left untouched.
 
-The public tunnel must actually serve TwiML and the Media Streams WebSocket. If Twilio logs **11200** (HTTP retrieval failure) or the tunnel returns **530**, the call may still be placed and then drop in a few seconds with no transcript. On networks that block UDP 7844, start Cloudflare with `cloudflared tunnel --url http://127.0.0.1:8080 --protocol http2`. Do not commit the tunnel URL.
+The public tunnel must actually serve TwiML and the Media Streams WebSocket. If Twilio logs **11200** (HTTP retrieval failure) or the tunnel returns **530**, the call may still be placed and then drop in a few seconds with no transcript. Do not commit the tunnel URL.
+
+### ngrok
+
+Install the official agent and write the authtoken with `ngrok config add-authtoken` to the default config path (for example `~/.config/ngrok/ngrok.yml`) — never into the repo. `NGROK_AUTHTOKEN` must be the authtoken string alone, not a shell command. Then `eunlor tunnel --port <eunlor-port>` (or `ngrok http <port>`) and export `PUBLIC_BASE_URL`.
+
+Free ngrok may show a browser interstitial; Twilio does not send a browser user-agent, so voice webhooks are fine. For `curl` or a browser, add the header `ngrok-skip-browser-warning: 1`.
+
+If the agent logs `failed to fetch CRL` / `asn1: syntax error: sequence truncated`, outbound port 80 is likely blocked or returning a truncated body. In the ngrok v3 config, set `agent.crl_url` to `https://crl.ngrok-agent.com/ngrok.crl` (supported in ngrok agent 3.39.7+). See [ngrok agent connectivity](https://ngrok.com/docs/gateway/agent/connectivity).
+
+### cloudflared
+
+On networks that block UDP 7844, start Cloudflare with `cloudflared tunnel --url http://127.0.0.1:8080 --protocol http2`.
 
 If Twilio returns **21216** (`Account not allowed to call`), the call never leaves the API and is not billed. For accounts created outside the US or Canada on or after 8 October 2025, an approved *Business* Primary Customer Profile in [Trust Hub](https://console.twilio.com/us1/account/trust-hub/customer-profiles) is required to place outbound +1 calls; an Individual profile is not enough. See [error 21216](https://www.twilio.com/docs/errors/21216) and [Requirements for calling US and Canada numbers](https://help.twilio.com/articles/42720101060379).
 
