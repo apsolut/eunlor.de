@@ -5,7 +5,7 @@
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { Page } from 'playwright-core';
-import { startFixtureWorld, withBrowser } from '../tests/e2e/harness.js';
+import { FIXTURE_NOW, startFixtureWorld, withBrowser } from '../tests/e2e/harness.js';
 
 const outDir = join(process.cwd(), 'docs', 'screenshots', 'matrix');
 mkdirSync(outDir, { recursive: true });
@@ -61,7 +61,7 @@ async function main() {
       await page.waitForTimeout(300);
       await shot(page, 'live-idle');
 
-      const now = new Date().toISOString();
+      const now = new Date(FIXTURE_NOW).toISOString();
       populated.server.startLive({
         callId: 'live-demo',
         scenario: 'Book a table',

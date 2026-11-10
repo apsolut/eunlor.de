@@ -83,6 +83,10 @@ describe('demo agent', () => {
 describe('eunlor run --suite', () => {
   it('passes the mock target on honest policy replies and fails buggy-refund', async () => {
     expect(parseTarget('mock:buggy-refund')).toEqual({ kind: 'mock', variant: 'buggy-refund' });
+    expect(parseTarget('ws://127.0.0.1:8765')).toEqual({ kind: 'pipecat', variant: 'ok', url: 'ws://127.0.0.1:8765' });
+    expect(parseTarget('pipecat')).toEqual({ kind: 'pipecat', variant: 'ok', url: 'ws://127.0.0.1:8765' });
+    expect(parseTarget('demo:ws://127.0.0.1:9000')).toEqual({ kind: 'demo', variant: 'ok', url: 'ws://127.0.0.1:9000' });
+
     const good = await runSuite({
       suitePath: 'scenarios/03-refund-request.yaml',
       target: 'mock',

@@ -2,7 +2,7 @@
 
 Viewports: desktop 1440×900, mobile 390×844. A row is approved only after a fresh screenshot was inspected at both sizes, with 2–3 sentences of critique written first.
 
-Updated: 10 Nov 2026, 03:56 Europe/Berlin. Matrix recaptured after QA-032–034 (nav overflow, lime contrast, Judge height) plus the leaderboard page. Matrix: `docs/screenshots/matrix/` (29 dashboard states × 2 + leaderboard 1440/390).
+Updated: 10 Nov 2026, 04:12 Europe/Berlin. Matrix recaptured after the QA-034 padding/clipping regression, Transcript height, and leaderboard hero fixes. Matrix: `docs/screenshots/matrix/` (29 dashboard states × 2). Visual regression baselines: `tests/visual/__screenshots__/` (30 states × 2, including leaderboard).
 
 | Page | State | Desktop | Mobile | Screenshot | Critique (written before the verdict) | Verdict |
 |---|---|---|---|---|---|---|
@@ -22,7 +22,7 @@ Updated: 10 Nov 2026, 03:56 Europe/Berlin. Matrix recaptured after QA-032–034 
 | Suite | failed filter | OK | OK | matrix/suite-failed-*.png | Failed/drop/judge-error groups are open and distinct. Passing flaky rows say “Passed” instead of a vague “ok”. Filter kicker uses a real plural. | approved |
 | Suite | flaky filter | OK | OK | matrix/suite-flaky-*.png | Flaky-only view is tight and still uses the same table typography. Empty-adjacent states are not mixed in. | approved |
 | Suite | empty filter result | OK | OK | matrix/suite-empty-filter-*.png | “No scenarios match this filter.” is a designed empty, not a blank table. | approved |
-| Call | passed booking | OK | OK | matrix/call-passed-*.png, docs/screenshots/call-*.png | Audio and Judge still share a top edge; the Judge card is now content-sized instead of a tall empty well (QA-034). Transcript sits under Audio; passing criteria have no evidence dump. 390 stacks Audio, Judge, Transcript. | approved |
+| Call | passed booking | OK | OK | matrix/call-passed-*.png, docs/screenshots/call-*.png | The QA-034 height fix had left the Judge body with zero horizontal padding (pills flush to the card, scores clipping). That is gone: criteria have 24px inset and “1.00” is fully visible. The Judge card is still content-sized. Transcript no longer uses a 200px min-height, so two lines do not sit over a tall empty well. Audio and Judge still share a top edge; 390 stacks Audio, Judge, Transcript. | approved |
 | Call | failed / drop | OK | OK | matrix/call-failed-*.png | The mid-call silence now includes the caller’s last line, so the page is not an empty transcript under a DROP badge. Timeline and 390 legend still read; there is leftover canvas below short calls, which is acceptable. | approved |
 | Call | judge_error | OK | OK | matrix/call-judge-error-*.png | No stray divider, and the judge_error body lines up with the 24px padding of Audio and Transcript. The state is labelled judge error, not FAIL. | approved |
 | Call | missing / 404 | OK | OK | matrix/call-missing-*.png | Branded 404, and “Back to runs” now goes to `/dashboard/runs`. | approved |
@@ -36,10 +36,10 @@ Updated: 10 Nov 2026, 03:56 Europe/Berlin. Matrix recaptured after QA-032–034 
 | Call my agent | result (redirects to suite) | OK | OK | matrix/cma-result-*.png | Title is a human “Local suite · 10 Nov, 03:00” rather than a raw `suite-2026-…T…Z` id, and the scorecard is the same instrument as a CI run. | approved |
 | Call my agent | error | OK | OK | matrix/cma-error-*.png | Designed “No scenario to run.” with a path back, not a 500. | approved |
 
-| Leaderboard | static Pages scorecard | OK | OK | matrix/leaderboard-*.png | Midnight shell with lime KPI tiles (dark ink on `#e4f222`). Latest-by-target table shows pass rate, TTFW p50/p95, barge-in (or “no barge-ins recorded”), $0 cost, and Berlin times. Two committed example targets (mock 90%, Pipecat Harbour Leaf 100%) plus recent-run history. 390 stacks labelled cells. Source paths are in-repo under `docs/examples`. | approved |
+| Leaderboard | static Pages scorecard | OK | OK | matrix/leaderboard-*.png, tests/visual/__screenshots__/leaderboard-*.png | Lime is reserved for the top pass rate; Targets and Suite reports are neutral midnight tiles, which keeps the hero quieter. Barge-in empty cells use “—” with a `no barge-ins recorded` tooltip instead of a wrapping sentence. Type, $0 cost, and Berlin times still hold; 390 stacks labelled cells. | approved |
 
 **Approved rows (both viewports judged OK):** 30 / 30.
 
-Playwright: `tests/e2e` covers call-page alignment, auth signup/invite/closed, live SSE, scenario editor, axe serious/critical, 44px targets at 390, and `document.scrollWidth <= 390` on every primary page plus login.
+Playwright: `tests/e2e` covers call-page alignment, auth signup/invite/closed, live SSE, scenario editor, axe serious/critical, 44px targets at 390, `document.scrollWidth <= 390`, and panel-body padding (>=16px, no child overflow). `pnpm test:visual` compares `toHaveScreenshot` baselines for every matrix state at 1440 and 390 with seeded deterministic data (system fonts, frozen clock, masked secrets).
 
-`pnpm test` 85 passed (1 skipped) including leaderboard + the deliberate gate regression fixture; `pnpm test:e2e` is re-run after this capture. Findings: 0 open after QA-032–034 (see `docs/qa/findings.md`).
+`pnpm test` 87 passed (1 skipped); `pnpm test:e2e` 9/9 including panel padding; `pnpm test:visual` 1/1 (60 baselines). Findings: 0 open UI issues after the QA-034 padding/clipping and Transcript/leaderboard follow-up (see `docs/qa/findings.md`).

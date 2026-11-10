@@ -69,8 +69,10 @@ describe('leaderboard', () => {
     expect(board.targets.map((t) => t.target)).toEqual(['mock', 'Pipecat Harbour Leaf']);
     const html = renderLeaderboardHtml(board, { cwd: '/tmp' });
     expect(html).toContain('Pipecat Harbour Leaf');
-    expect(html).toContain('no barge-ins recorded');
+    expect(html).toContain('title="no barge-ins recorded"');
+    expect(html).toMatch(/>—</);
     expect(html).toContain('$0');
+    expect(html).toContain('Top pass rate');
     expect(html).not.toMatch(/indigo|violet|#4f46e5/i);
   });
 

@@ -28,6 +28,17 @@ jobs:
       - uses: browser-actions/setup-chrome@v2
       - name: Playwright e2e
         run: EUNLOR_CHROME="$(command -v chrome || command -v google-chrome || command -v chromium)" pnpm test:e2e
+      - name: Visual regression
+        run: EUNLOR_CHROME="$(command -v chrome || command -v google-chrome || command -v chromium)" pnpm test:visual
+      - name: Upload visual diffs
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: visual-diffs
+          path: |
+            test-results/**
+            tests/visual/__screenshots__/**
+          if-no-files-found: ignore
       - name: Mock suite
         run: pnpm suite
       - name: Gate against baseline

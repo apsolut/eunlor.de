@@ -19,8 +19,13 @@ export const DEMO_VARIANTS: DemoVariant[] = ['ok', 'buggy-refund', 'buggy-halluc
 export type TargetKind = 'mock' | 'demo' | 'pipecat';
 
 export function parseTarget(target: string): { kind: TargetKind; variant: DemoVariant; url?: string } {
+  // Bare ws:// URLs use the Pipecat JSON dialect. The Harbour Leaf demo
+  // agent speaks a simpler {text} protocol — address it as demo:ws://...
+  if (target.startsWith('demo:ws://') || target.startsWith('demo:wss://')) {
+    return { kind: 'demo', variant: 'ok', url: target.slice('demo:'.length) };
+  }
   if (target.startsWith('ws://') || target.startsWith('wss://')) {
-    return { kind: 'demo', variant: 'ok', url: target };
+    return { kind: 'pipecat', variant: 'ok', url: target };
   }
   if (target === 'pipecat' || target.startsWith('pipecat:')) {
     const rest = target === 'pipecat' ? 'ws://127.0.0.1:8765' : target.slice('pipecat:'.length);

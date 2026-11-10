@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.1.0-rc3 — 2026-11-10
+
+- Call inspection: Judge body padding is 16/24/20px so criteria pills are no longer flush to the card and scores no longer clip; Transcript no longer uses a 200px min-height empty well.
+- Leaderboard hero: lime is reserved for the top pass rate; target/report counts are neutral tiles; empty barge-in cells are “—” with a tooltip.
+- Playwright-style visual regression (`pnpm test:visual`) with `toHaveScreenshot` baselines for every matrix state at 1440 and 390, plus a >=16px panel-padding and no-overflow check, wired into `.github/workflows/eval.yml`.
+- Pipecat Harbour Leaf bot supports `--brain rule` (default) and `--brain ollama` (local llama3.2:1b). Bare `ws://` URLs default to the Pipecat dialect.
+- Local small-model pilot of the full 20-scenario pack × 3 with the Ollama judge: official 62.7% (37/59) after rubric guards, raw 40.7% before. Findings in `docs/case-study-template.md` and `docs/examples/pipecat-ollama-llama32-1b-pilot/`.
+- Ollama client has a 90s timeout; the judge retries invalid JSON twice and then applies deterministic false-positive guards.
+
+
 ## 0.1.0-rc2 — 2026-11-10
 
 - Docker image runs on Node 24 with a healthcheck, a non-root UID 1001, and an entrypoint that chowns bind mounts before dropping privileges. Compose host ports are configurable (`EUNLOR_PORT`, `OLLAMA_PORT`, `KOKORO_PORT`).

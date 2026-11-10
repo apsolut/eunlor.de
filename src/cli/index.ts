@@ -149,12 +149,14 @@ program
   .requiredOption('--suite <path>', 'Scenario file or directory', 'scenarios/')
   .option('--target <target>', 'mock, mock:<variant>, demo, demo:<variant>, or ws:// URL', 'mock')
   .option('--judge <judge>', 'mock | ollama | auto', 'mock')
+  .option('--label <label>', 'Suite label written into the report')
+  .option('--target-name <name>', 'Target name shown on the leaderboard')
   .option('--runs-dir <dir>', 'Where to write reports', 'runs')
   .option('--upload', 'Upload the suite report to a running Eunlor server', false)
   .option('--api-url <url>', 'Base URL for --upload', process.env.EUNLOR_API_URL ?? 'http://127.0.0.1:8080')
   .option('--token <token>', 'Personal access token for --upload', process.env.EUNLOR_API_TOKEN)
   .option('--local', 'Use Kokoro + whisper.cpp + Ollama against the Harbour Leaf demo WebSocket', false)
-  .action(async (opts: { suite: string; target: string; judge: string; runsDir: string; upload?: boolean; apiUrl?: string; token?: string; local?: boolean }) => {
+  .action(async (opts: { suite: string; target: string; judge: string; label?: string; targetName?: string; runsDir: string; upload?: boolean; apiUrl?: string; token?: string; local?: boolean }) => {
     if (opts.local) {
       const { runDemoLocal } = await import('../run/demo-local.js');
       const result = await runDemoLocal({
@@ -174,6 +176,8 @@ program
       suitePath: opts.suite,
       target: opts.target,
       judge,
+      label: opts.label,
+      targetName: opts.targetName,
       runsDir: opts.runsDir,
     });
     const s = result.report.summary;

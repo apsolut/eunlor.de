@@ -74,3 +74,37 @@ export async function assertNoHorizontalPageScroll(page: Page, label: string): P
     );
   }
 }
+
+/** Every .panel body has >=16px inner padding and no child overflows the card. */
+export async function assertPanelPadding(page: Page, label: string): Promise<void> {
+  const problems = await page.evaluate(() => {
+    const out: string[] = [];
+    const pad = (el: Element, side: 'Left' | 'Right' | 'Top' | 'Bottom') =>
+      parseFloat(getComputedStyle(el).getPropertyValue(`padding-${side.toLowerCase()}`)) || 0;
+
+    for (const panel of Array.from(document.querySelectorAll<HTMLElement>('.panel'))) {
+      const name = (panel.className || 'panel').replace(/\s+/g, '.');
+      if (panel.scrollWidth > panel.clientWidth + 1) {
+        out.push(`${name} overflows: scrollWidth ${panel.scrollWidth} > clientWidth ${panel.clientWidth}`);
+      }
+      const bodies = panel.querySelectorAll<HTMLElement>(
+        ':scope > .panel-bd, :scope > .judge-body, :scope > form.stack-form, :scope > .cma-preview, :scope > .transcript-body',
+      );
+      for (const body of Array.from(bodies)) {
+        const bodyName = (body.className || 'panel-bd').replace(/\s+/g, '.');
+        const pl = pad(body, 'Left');
+        const pr = pad(body, 'Right');
+        const pt = pad(body, 'Top');
+        const pb = pad(body, 'Bottom');
+        if (pl < 16 - 0.5 || pr < 16 - 0.5 || pt < 16 - 0.5 || pb < 16 - 0.5) {
+          out.push(`${name} > .${bodyName} padding ${pt}/${pr}/${pb}/${pl} (need >=16px)`);
+        }
+        if (body.scrollWidth > body.clientWidth + 1) {
+          out.push(`${name} > .${bodyName} child overflow: scrollWidth ${body.scrollWidth} > clientWidth ${body.clientWidth}`);
+        }
+      }
+    }
+    return out;
+  });
+  if (problems.length) throw new Error(`panel padding/overflow on ${label}:\n${problems.join('\n')}`);
+}

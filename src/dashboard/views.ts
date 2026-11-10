@@ -213,7 +213,9 @@ export function renderCallBody(id: string, call: CallView): string {
             </section>
             <section class="panel call-transcript">
               <div class="panel-hd"><h2>Transcript</h2><span class="kicker">caller and bot</span></div>
-              <ul class="transcript">${lines || '<li><span></span><span></span><span>No transcript lines.</span></li>'}</ul>
+              <div class="panel-bd transcript-body">
+                <ul class="transcript">${lines || '<li><span></span><span></span><span>No transcript lines.</span></li>'}</ul>
+              </div>
             </section>
           </div>`;
 }

@@ -10,6 +10,9 @@ import type { ScenarioResult } from '../../src/run/scenario-runner.js';
 import type { CallOutcome } from '../../src/run/outcome.js';
 import { seedDemo } from '../../src/cli/seed-demo.js';
 
+/** Frozen Europe/Berlin wall time for deterministic dashboard fixtures. */
+export const FIXTURE_NOW = Date.parse('2026-11-10T03:00:00+01:00');
+
 export const chromePath = process.env.EUNLOR_CHROME ??
   (existsSync('/usr/bin/google-chrome')
     ? '/usr/bin/google-chrome'
@@ -166,7 +169,7 @@ export async function startFixtureWorld(opts?: { auth?: boolean; empty?: boolean
     const suiteDir = join(runsDir, 'suite-fixture');
     mkdirSync(suiteDir);
     writeJsonReport(
-      buildSuiteReport([booking, silence, flaky, judged], new Date(Date.now() - 6 * 3600_000).toISOString(), {
+      buildSuiteReport([booking, silence, flaky, judged], new Date(FIXTURE_NOW - 6 * 3600_000).toISOString(), {
         label: 'Fixture 4',
         target: 'Harbour Leaf',
       }),
@@ -175,13 +178,13 @@ export async function startFixtureWorld(opts?: { auth?: boolean; empty?: boolean
     const cleanDir = join(runsDir, 'suite-clean');
     mkdirSync(cleanDir);
     writeJsonReport(
-      buildSuiteReport([booking], new Date(Date.now() - 5 * 3600_000).toISOString(), {
+      buildSuiteReport([booking], new Date(FIXTURE_NOW - 5 * 3600_000).toISOString(), {
         label: 'Booking smoke',
         target: 'Harbour Leaf',
       }),
       join(cleanDir, 'report.json'),
     );
-    seedDemo(runsDir);
+    seedDemo(runsDir, FIXTURE_NOW);
   }
 
   const prev = { ...process.env };

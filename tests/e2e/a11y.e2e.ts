@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { assertNoHorizontalPageScroll, assertTapTargets, expectNoSeriousAxe } from './a11y.js';
+import { assertNoHorizontalPageScroll, assertPanelPadding, assertTapTargets, expectNoSeriousAxe } from './a11y.js';
 import { startFixtureWorld, withBrowser } from './harness.js';
 
 describe('axe and mobile targets', () => {
@@ -22,6 +22,7 @@ describe('axe and mobile targets', () => {
         for (const [label, url] of pages) {
           await page.goto(url, { waitUntil: 'domcontentloaded' });
           await expectNoSeriousAxe(page, `${label} 1440`);
+          await assertPanelPadding(page, `${label} 1440`);
         }
 
         await page.setViewportSize({ width: 390, height: 844 });
@@ -30,6 +31,7 @@ describe('axe and mobile targets', () => {
           await expectNoSeriousAxe(page, `${label} 390`);
           await assertTapTargets(page);
           await assertNoHorizontalPageScroll(page, `${label} 390`);
+          await assertPanelPadding(page, `${label} 390`);
         }
       });
     } finally {

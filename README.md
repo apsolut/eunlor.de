@@ -93,3 +93,15 @@ The process runs as UID 1001 after an entrypoint chowns bind-mounted `runs/` and
 ## License
 
 MIT. See [LICENSE](LICENSE).
+
+
+## Visual regression
+
+Every dashboard/auth matrix state is captured at 1440 and 390 with seeded fixture data.
+
+```bash
+pnpm test:visual          # compare against tests/visual/__screenshots__
+pnpm test:visual:update   # rewrite baselines after an intentional UI change
+```
+
+The same run also asserts every `.panel` body has at least 16px inner padding and that no child overflows its card (`scrollWidth <= clientWidth`). CI runs this as the "Visual regression" step in `.github/workflows/eval.yml`.

@@ -39,9 +39,13 @@
     tr:hover td { background: var(--color-soft-wash); }
     .muted { color: var(--color-muted); font-size: 12px; }
     .mono { font-family: var(--mono); font-size: 12px; }
-    .kpi { display: inline-flex; flex-direction: column; gap: 6px; background: var(--color-proof-lime); color: #08090a; border-radius: 8px; padding: 16px 20px; margin: 0 12px 24px 0; min-width: 140px; }
-    .kpi .label { font-family: var(--mono); font-size: 11px; letter-spacing: 0.08em; text-transform: uppercase; color: rgba(8,9,10,0.72); }
+    .hero-kpis { display: flex; flex-wrap: wrap; gap: 12px; margin: 0 0 24px; }
+    .kpi { display: inline-flex; flex-direction: column; gap: 6px; background: var(--color-panel); color: var(--color-heading); border: 0.5px solid var(--color-panel-edge); border-radius: 12px; padding: 16px 20px; min-width: 140px; }
+    .kpi .label { font-family: var(--mono); font-size: 11px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--color-muted); }
     .kpi .value { font-size: 24px; font-weight: 510; letter-spacing: -0.022em; }
+    .kpi .hint { font-size: 12.5px; color: var(--color-muted); }
+    .kpi.proof { background: var(--color-proof-lime); color: #08090a; border-color: transparent; }
+    .kpi.proof .label, .kpi.proof .hint { color: rgba(8,9,10,0.72); }
     .history { list-style: none; margin: 0; padding: 16px 24px 20px; display: flex; flex-direction: column; gap: 8px; color: var(--color-body); font-size: 13.5px; }
     .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
     code { font-family: var(--mono); font-size: 12px; background: var(--color-soft-wash); padding: 2px 6px; border-radius: 4px; }
@@ -60,9 +64,12 @@
   <main class="stage">
     <p class="kicker">Eunlor · static scorecard</p>
     <h1>Leaderboard</h1>
-    <p class="lede">Latest scored suite for each target, built 10 Nov, 03:56 Europe/Berlin. Time-to-first-word and barge-in are percentiles across scored calls. Local and mock runs cost $0.</p>
-    <div class="kpi"><span class="label">Targets</span><span class="value">2</span></div>
-    <div class="kpi"><span class="label">Suite reports</span><span class="value">2</span></div>
+    <p class="lede">Latest scored suite for each target, built 10 Nov, 04:24 Europe/Berlin. Time-to-first-word and barge-in are percentiles across scored calls. Local and mock runs cost $0.</p>
+    <div class="hero-kpis">
+      <div class="kpi proof"><span class="label">Top pass rate</span><span class="value">100%</span><span class="hint">Pipecat Harbour Leaf</span></div>
+      <div class="kpi"><span class="label">Targets</span><span class="value">3</span></div>
+      <div class="kpi"><span class="label">Suite reports</span><span class="value">3</span></div>
+    </div>
     
     <section class="panel"><div class="panel-hd"><h2>Latest by target</h2><span class="kicker">GitHub Pages ready</span></div>
     <table><thead><tr><th>Target</th><th>Pack</th><th>Pass rate</th><th>TTFW p50</th><th>TTFW p95</th><th>Barge-in p50</th><th>Cost</th><th>When</th><th>Source</th></tr></thead><tbody>
@@ -72,7 +79,7 @@
         <td data-label="Pass rate"><strong>100%</strong> <span class="muted">15/15</span></td>
         <td data-label="TTFW p50">476 ms</td>
         <td data-label="TTFW p95">707 ms</td>
-        <td data-label="Barge-in p50">no barge-ins recorded</td>
+        <td data-label="Barge-in p50"><span title="no barge-ins recorded" aria-label="no barge-ins recorded">—</span></td>
         <td data-label="Cost">$0</td>
         <td data-label="When">10 Nov, 03:53</td>
         <td data-label="Source"><span class="muted">docs/examples/pipecat-harbour-leaf/report.json</span></td>
@@ -88,10 +95,22 @@
         <td data-label="When">10 Nov, 03:53</td>
         <td data-label="Source"><span class="muted">docs/examples/mock-suite/report.json</span></td>
       </tr>
+<tr>
+        <td data-label="Target">Pipecat Harbour Leaf (Ollama llama3.2:1b)</td>
+        <td data-label="Pack">Pipecat Harbour Leaf (Ollama llama3.2:1b pilot)</td>
+        <td data-label="Pass rate"><strong>62.7%</strong> <span class="muted">37/59</span></td>
+        <td data-label="TTFW p50">493 ms</td>
+        <td data-label="TTFW p95">691 ms</td>
+        <td data-label="Barge-in p50">251 ms</td>
+        <td data-label="Cost">$0</td>
+        <td data-label="When">10 Nov, 04:22</td>
+        <td data-label="Source"><span class="muted">docs/examples/pipecat-ollama-llama32-1b-pilot/report.json</span></td>
+      </tr>
     </tbody></table></section>
     <h2 style="margin:32px 0 0">Recent runs</h2>
     <div class="grid"><article class="panel"><div class="panel-hd"><h2>Pipecat Harbour Leaf</h2><span class="kicker">1 run</span></div><ul class="history"><li><span class="mono">10 Nov, 03:53</span> · 100% · TTFW 476 ms</li></ul></article>
-<article class="panel"><div class="panel-hd"><h2>mock</h2><span class="kicker">1 run</span></div><ul class="history"><li><span class="mono">10 Nov, 03:53</span> · 90% · TTFW 481 ms</li></ul></article></div>
+<article class="panel"><div class="panel-hd"><h2>mock</h2><span class="kicker">1 run</span></div><ul class="history"><li><span class="mono">10 Nov, 03:53</span> · 90% · TTFW 481 ms</li></ul></article>
+<article class="panel"><div class="panel-hd"><h2>Pipecat Harbour Leaf (Ollama llama3.2:1b)</h2><span class="kicker">1 run</span></div><ul class="history"><li><span class="mono">10 Nov, 04:22</span> · 62.7% · TTFW 493 ms</li></ul></article></div>
   </main>
 </body>
 </html>

@@ -65,20 +65,20 @@ const bookingOk = (id: string, at: string, runIndex = 1): CallOutcome =>
   });
 
 
-/** Wall time `hours` (+ optional minutes) ago, always in the past. */
-export function hoursAgo(hours: number, minutes = 0): string {
-  return new Date(Date.now() - (hours * 60 + minutes) * 60_000).toISOString();
+/** Wall time `hours` (+ optional minutes) ago, always in the past relative to `now`. */
+export function hoursAgo(hours: number, minutes = 0, now = Date.now()): string {
+  return new Date(now - (hours * 60 + minutes) * 60_000).toISOString();
 }
 
-export function seedDemo(runsDir: string): string[] {
+export function seedDemo(runsDir: string, now = Date.now()): string[] {
   mkdirSync(runsDir, { recursive: true });
   const written: string[] = [];
-  const t7 = hoursAgo(7 * 24, 80);
-  const t5 = hoursAgo(5 * 24, 40);
-  const t3 = hoursAgo(3 * 24, 25);
-  const t1 = hoursAgo(26, 10);
-  const t0 = hoursAgo(3, 20);
-  const tCall = hoursAgo(2 * 24, 15);
+  const t7 = hoursAgo(7 * 24, 80, now);
+  const t5 = hoursAgo(5 * 24, 40, now);
+  const t3 = hoursAgo(3 * 24, 25, now);
+  const t1 = hoursAgo(26, 10, now);
+  const t0 = hoursAgo(3, 20, now);
+  const tCall = hoursAgo(2 * 24, 15, now);
 
   const days = [
     {

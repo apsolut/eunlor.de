@@ -19,6 +19,8 @@ export interface SuiteRunOptions {
   suitePath: string;
   target?: string;
   judge?: 'mock' | 'ollama' | 'auto';
+  label?: string;
+  targetName?: string;
   runsDir?: string;
   runs?: number;
   sleep?: (ms: number) => Promise<void>;
@@ -56,8 +58,8 @@ export async function runSuite(opts: SuiteRunOptions): Promise<SuiteRunResult> {
   }
 
   const report = buildSuiteReport(results, undefined, {
-    label: target.kind === 'pipecat' ? 'Pipecat WebSocket' : target.kind === 'demo' ? 'Demo agent' : 'Mock suite',
-    target: target.kind === 'pipecat' ? 'Pipecat Harbour Leaf' : target.kind === 'demo' ? 'Harbour Leaf' : 'mock',
+    label: opts.label ?? (target.kind === 'pipecat' ? 'Pipecat WebSocket' : target.kind === 'demo' ? 'Demo agent' : 'Mock suite'),
+    target: opts.targetName ?? (target.kind === 'pipecat' ? 'Pipecat Harbour Leaf' : target.kind === 'demo' ? 'Harbour Leaf' : 'mock'),
   });
   const outDir = join(opts.runsDir ?? join(process.cwd(), 'runs'), `suite-${stamp()}`);
   mkdirSync(outDir, { recursive: true });

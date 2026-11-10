@@ -39,10 +39,18 @@ export class OllamaLlmProvider implements LlmProvider {
     const messages = [];
     if (completeOpts.system) messages.push({ role: 'system', content: completeOpts.system });
     messages.push({ role: 'user', content: prompt });
+    const timeoutMs = Number(process.env.EUNLOR_OLLAMA_TIMEOUT_MS ?? 90_000);
     const res = await fetch(`${ollamaBaseUrl(this.opts)}/api/chat`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ model, messages, stream: false, format: completeOpts.format ?? undefined }),
+      body: JSON.stringify({
+        model,
+        messages,
+        stream: false,
+        format: completeOpts.format ?? undefined,
+        options: { num_predict: 220 },
+      }),
+      signal: AbortSignal.timeout(timeoutMs),
     });
     if (!res.ok) {
       throw new Error(`Ollama HTTP ${res.status}: ${(await res.text()).slice(0, 200)}`);

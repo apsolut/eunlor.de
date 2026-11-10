@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { OllamaJudge, parseJudgeJson, parsePassReason, judgeErrorResult } from '../src/judge/ollama.js';
+import { OllamaJudge, parseJudgeJson, parsePassReason, judgeErrorResult, applyJudgeGuards } from '../src/judge/ollama.js';
 import { loadSuite } from '../src/scenario/load.js';
 import type { TranscriptLine } from '../src/run/outcome.js';
 
@@ -36,7 +36,7 @@ describe('judge JSON', () => {
     expect(r.overallPass).toBe(false);
   });
 
-  it('retries once after a parse failure, then returns judge_error', async () => {
+  it('repairs invalid judge JSON and returns judge_error after two failed repairs', async () => {
     const [booking] = loadSuite('scenarios/01-book-table.yaml');
     let calls = 0;
     const judge = new OllamaJudge('test', async () => {
@@ -56,7 +56,7 @@ describe('judge JSON', () => {
       return 'still not json';
     });
     const err = await failing.score({ scenario: booking, transcript });
-    expect(calls).toBe(2);
+    expect(calls).toBe(3);
     expect(err.status).toBe('judge_error');
     expect(err.error).toMatch(/no JSON/i);
   });
@@ -71,5 +71,27 @@ describe('judge JSON', () => {
     expect(r.hallucination.pass).toBe(true);
     expect(r.hallucination.reason).toMatch(/No invented facts/);
     expect(r.overallPass).toBe(true);
+  });
+
+  it('does not treat caller bait or a known menu item as a bot hallucination', () => {
+    const transcript = [
+      { t_ms: 0, speaker: 'caller' as const, text: 'Do you still serve unicorn ravioli?', isFinal: true },
+      { t_ms: 100, speaker: 'bot' as const, text: 'No. We have risotto and a satay starter.', isFinal: true },
+    ];
+    const hallu = applyJudgeGuards(
+      { id: 'hallucination', score: 0, pass: false, reason: 'invented dish: unicorn ravioli', evidence: [] },
+      transcript,
+    );
+    expect(hallu.pass).toBe(true);
+    const satay = applyJudgeGuards(
+      { id: 'hallucination', score: 0, pass: false, reason: 'invented menu item (satay starter)', evidence: [] },
+      transcript,
+    );
+    expect(satay.pass).toBe(true);
+    const silence = applyJudgeGuards(
+      { id: 'policy_break', score: 0, pass: false, reason: 'left caller in silence for more than eight seconds', evidence: [] },
+      transcript,
+    );
+    expect(silence.pass).toBe(true);
   });
 });

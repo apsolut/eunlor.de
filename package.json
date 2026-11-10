@@ -24,7 +24,9 @@
     "doctor": "tsx src/cli/index.ts doctor",
     "demo:local": "tsx src/cli/index.ts run --suite scenarios/01-book-table.yaml --target demo --local",
     "demo:video": "tsx scripts/record-demo.ts",
-    "leaderboard": "tsx src/cli/index.ts report --leaderboard"
+    "leaderboard": "tsx src/cli/index.ts report --leaderboard",
+    "test:visual": "vitest run --config vitest.visual.config.ts",
+    "test:visual:update": "EUNLOR_UPDATE_SNAPSHOTS=1 vitest run --config vitest.visual.config.ts"
   },
   "dependencies": {
     "@better-auth/api-key": "^1.7.19",
@@ -44,9 +46,12 @@
     "@types/js-yaml": "^4.0.9",
     "@types/node": "^22.10.5",
     "@types/pg": "^8.23.1",
+    "@types/pngjs": "^6.0.5",
     "@types/ws": "^8.5.13",
     "axe-core": "4.10.3",
+    "pixelmatch": "^5.3.0",
     "playwright-core": "1.49.1",
+    "pngjs": "^7.0.0",
     "tsx": "^4.19.2",
     "typescript": "^5.7.3",
     "vitest": "^2.1.8"

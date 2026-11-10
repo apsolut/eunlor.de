@@ -20,3 +20,11 @@ data/*.sqlite
 data/*.db
 !data/.gitkeep
 tools/pipecatvenv/
+
+# Playwright
+test-results/
+playwright-report/
+blob-report/
+
+*.actual.png
+*.diff.png

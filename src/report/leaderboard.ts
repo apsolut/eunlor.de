@@ -159,7 +159,7 @@ export function renderLeaderboardHtml(board: Leaderboard, opts: { cwd?: string }
         <td data-label="Pass rate"><strong>${esc(fmtRate(r.passRate))}</strong> <span class="muted">${r.passed}/${r.scored}</span></td>
         <td data-label="TTFW p50">${esc(fmtMs(r.ttfwP50))}</td>
         <td data-label="TTFW p95">${esc(fmtMs(r.ttfwP95))}</td>
-        <td data-label="Barge-in p50">${r.bargeInP50 == null ? 'no barge-ins recorded' : esc(fmtMs(r.bargeInP50))}</td>
+        <td data-label="Barge-in p50">${r.bargeInP50 == null ? '<span title="no barge-ins recorded" aria-label="no barge-ins recorded">—</span>' : esc(fmtMs(r.bargeInP50))}</td>
         <td data-label="Cost">${esc(fmtCost(r.costUsd))}</td>
         <td data-label="When">${esc(fmtBerlin(r.generatedAt) || r.generatedAt)}</td>
         <td data-label="Source"><span class="muted">${esc(rel)}</span></td>
@@ -180,6 +180,7 @@ export function renderLeaderboardHtml(board: Leaderboard, opts: { cwd?: string }
     })
     .join('\n');
 
+  const top = board.targets[0]?.latest;
   const empty = !board.targets.length
     ? '<p class="lede">No suite reports found. Run <code>eunlor run --suite scenarios/ --target mock</code> or <code>eunlor seed-demo</code>, then regenerate.</p>'
     : '';
@@ -225,9 +226,13 @@ export function renderLeaderboardHtml(board: Leaderboard, opts: { cwd?: string }
     tr:hover td { background: var(--color-soft-wash); }
     .muted { color: var(--color-muted); font-size: 12px; }
     .mono { font-family: var(--mono); font-size: 12px; }
-    .kpi { display: inline-flex; flex-direction: column; gap: 6px; background: var(--color-proof-lime); color: #08090a; border-radius: 8px; padding: 16px 20px; margin: 0 12px 24px 0; min-width: 140px; }
-    .kpi .label { font-family: var(--mono); font-size: 11px; letter-spacing: 0.08em; text-transform: uppercase; color: rgba(8,9,10,0.72); }
+    .hero-kpis { display: flex; flex-wrap: wrap; gap: 12px; margin: 0 0 24px; }
+    .kpi { display: inline-flex; flex-direction: column; gap: 6px; background: var(--color-panel); color: var(--color-heading); border: 0.5px solid var(--color-panel-edge); border-radius: 12px; padding: 16px 20px; min-width: 140px; }
+    .kpi .label { font-family: var(--mono); font-size: 11px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--color-muted); }
     .kpi .value { font-size: 24px; font-weight: 510; letter-spacing: -0.022em; }
+    .kpi .hint { font-size: 12.5px; color: var(--color-muted); }
+    .kpi.proof { background: var(--color-proof-lime); color: #08090a; border-color: transparent; }
+    .kpi.proof .label, .kpi.proof .hint { color: rgba(8,9,10,0.72); }
     .history { list-style: none; margin: 0; padding: 16px 24px 20px; display: flex; flex-direction: column; gap: 8px; color: var(--color-body); font-size: 13.5px; }
     .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
     code { font-family: var(--mono); font-size: 12px; background: var(--color-soft-wash); padding: 2px 6px; border-radius: 4px; }
@@ -247,8 +252,11 @@ export function renderLeaderboardHtml(board: Leaderboard, opts: { cwd?: string }
     <p class="kicker">Eunlor · static scorecard</p>
     <h1>Leaderboard</h1>
     <p class="lede">Latest scored suite for each target, built ${esc(fmtBerlin(board.generatedAt) || 'just now')} Europe/Berlin. Time-to-first-word and barge-in are percentiles across scored calls. Local and mock runs cost $0.</p>
-    <div class="kpi"><span class="label">Targets</span><span class="value">${board.targets.length}</span></div>
-    <div class="kpi"><span class="label">Suite reports</span><span class="value">${board.targets.reduce((n, t) => n + t.runs.length, 0)}</span></div>
+    <div class="hero-kpis">
+      ${top ? `<div class="kpi proof"><span class="label">Top pass rate</span><span class="value">${esc(fmtRate(top.passRate))}</span><span class="hint">${esc(top.target)}</span></div>` : ''}
+      <div class="kpi"><span class="label">Targets</span><span class="value">${board.targets.length}</span></div>
+      <div class="kpi"><span class="label">Suite reports</span><span class="value">${board.targets.reduce((n, t) => n + t.runs.length, 0)}</span></div>
+    </div>
     ${empty}
     ${board.targets.length ? `<section class="panel"><div class="panel-hd"><h2>Latest by target</h2><span class="kicker">GitHub Pages ready</span></div>
     <table><thead><tr><th>Target</th><th>Pack</th><th>Pass rate</th><th>TTFW p50</th><th>TTFW p95</th><th>Barge-in p50</th><th>Cost</th><th>When</th><th>Source</th></tr></thead><tbody>
