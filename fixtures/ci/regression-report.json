@@ -1,0 +1,72 @@
+{
+  "summary": {
+    "generatedAt": "2026-11-10T00:00:00.000Z",
+    "scenarios": 1,
+    "calls": 3,
+    "passed": 1,
+    "failed": 2,
+    "setupErrors": 0,
+    "harnessErrors": 0,
+    "judgeErrors": 0,
+    "scored": 3,
+    "passRate": 0.3333333333333333,
+    "flakyScenarios": 1,
+    "label": "Deliberate regression fixture",
+    "target": "mock"
+  },
+  "scenarios": [
+    {
+      "scenarioId": "book-table",
+      "name": "Book a table",
+      "runsRequested": 3,
+      "calls": [
+        {
+          "callId": "r1",
+          "scenarioId": "book-table",
+          "runIndex": 1,
+          "attempt": 1,
+          "startedAt": "2026-11-10T00:00:00.000Z",
+          "endedAt": "2026-11-10T00:00:04.000Z",
+          "durationMs": 4000,
+          "verdict": "passed"
+        },
+        {
+          "callId": "r2",
+          "scenarioId": "book-table",
+          "runIndex": 2,
+          "attempt": 1,
+          "startedAt": "2026-11-10T00:00:05.000Z",
+          "endedAt": "2026-11-10T00:00:09.000Z",
+          "durationMs": 4000,
+          "verdict": "failed",
+          "failure": {
+            "kind": "behaviour",
+            "message": "Deliberate fixture: confirmation missing"
+          }
+        },
+        {
+          "callId": "r3",
+          "scenarioId": "book-table",
+          "runIndex": 3,
+          "attempt": 1,
+          "startedAt": "2026-11-10T00:00:10.000Z",
+          "endedAt": "2026-11-10T00:00:14.000Z",
+          "durationMs": 4000,
+          "verdict": "failed",
+          "failure": {
+            "kind": "behaviour",
+            "message": "Deliberate fixture: confirmation missing"
+          }
+        }
+      ],
+      "passRate": 0.3333333333333333,
+      "scoredRuns": 3,
+      "passedRuns": 1,
+      "failedRuns": 2,
+      "setupErrors": 0,
+      "harnessErrors": 0,
+      "judgeErrors": 0,
+      "flaky": true
+    }
+  ]
+}

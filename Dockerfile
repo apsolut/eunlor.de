@@ -1,5 +1,5 @@
 # Eunlor — production image (mock/local defaults, no paid APIs)
-FROM node:20-bookworm-slim AS deps
+FROM node:24-bookworm-slim AS deps
 WORKDIR /app
 RUN corepack enable && corepack prepare pnpm@9.15.0 --activate
 COPY package.json pnpm-lock.yaml* ./
@@ -10,7 +10,7 @@ COPY tsconfig.json ./
 COPY src ./src
 RUN pnpm build
 
-FROM node:20-bookworm-slim AS runner
+FROM node:24-bookworm-slim AS runner
 WORKDIR /app
 ENV NODE_ENV=production
 ENV HOST=0.0.0.0
@@ -23,11 +23,14 @@ RUN corepack enable && corepack prepare pnpm@9.15.0 --activate \
 COPY package.json pnpm-lock.yaml* ./
 RUN pnpm install --prod --frozen-lockfile=false
 COPY --from=build /app/dist ./dist
+COPY docker/entrypoint.sh /entrypoint.sh
 COPY fixtures ./fixtures
 COPY scenarios ./scenarios
 COPY baselines ./baselines
-RUN mkdir -p runs data && chown -R eunlor:eunlor /app
-USER eunlor
+RUN mkdir -p runs data && chown -R eunlor:eunlor /app && chmod 755 /entrypoint.sh
+# Start as root so bind-mounted runs/ and data/ can be chowned, then drop to UID 1001.
+USER root
+ENTRYPOINT ["/entrypoint.sh"]
 EXPOSE 8080
 HEALTHCHECK --interval=30s --timeout=5s --start-period=15s --retries=3 \
   CMD node -e "fetch('http://127.0.0.1:'+(process.env.PORT||8080)+'/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"

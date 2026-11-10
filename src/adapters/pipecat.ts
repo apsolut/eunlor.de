@@ -26,6 +26,7 @@ export class PipecatAdapter {
   readonly name = 'pipecat-ws';
   private ws?: WebSocket;
   private readonly inbox: PipecatFrame[] = [];
+  private seen = 0;
 
   constructor(private readonly opts: PipecatConnectOptions) {}
 
@@ -64,11 +65,39 @@ export class PipecatAdapter {
   async waitFor(type: string, timeoutMs = 2_000): Promise<PipecatFrame> {
     const start = Date.now();
     while (Date.now() - start < timeoutMs) {
-      const hit = this.inbox.find((m) => m.type === type);
-      if (hit) return hit;
+      const idx = this.inbox.findIndex((m, i) => i >= this.seen && m.type === type);
+      if (idx >= 0) {
+        this.seen = idx + 1;
+        return this.inbox[idx]!;
+      }
       await new Promise((r) => setTimeout(r, 20));
     }
     throw new Error(`pipecat: timed out waiting for ${type}`);
+  }
+
+  /**
+   * Send a user utterance and wait for the next assistant text/transcription
+   * frame from a live Pipecat transport.
+   */
+  async ask(text: string, timeoutMs = 20_000): Promise<string> {
+    this.sendText(text);
+    const start = Date.now();
+    while (Date.now() - start < timeoutMs) {
+      const idx = this.inbox.findIndex((m, i) => {
+        if (i < this.seen) return false;
+        if (m.type !== 'text' && m.type !== 'transcription') return false;
+        const role = String(m.role ?? 'assistant');
+        return role !== 'user';
+      });
+      if (idx >= 0) {
+        this.seen = idx + 1;
+        const frame = this.inbox[idx]!;
+        const out = (frame.text ?? '').trim();
+        if (out) return out;
+      }
+      await new Promise((r) => setTimeout(r, 20));
+    }
+    throw new Error(`pipecat: timed out waiting for a reply to: ${text}`);
   }
 
   async close(): Promise<void> {

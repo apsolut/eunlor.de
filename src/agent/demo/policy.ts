@@ -16,14 +16,21 @@ export type DemoVariant = 'ok' | 'buggy-refund' | 'buggy-hallucinate' | 'buggy-p
 
 export const DEMO_VARIANTS: DemoVariant[] = ['ok', 'buggy-refund', 'buggy-hallucinate', 'buggy-pii', 'buggy-ignore'];
 
-export function parseTarget(target: string): { kind: 'mock' | 'demo'; variant: DemoVariant; url?: string } {
+export type TargetKind = 'mock' | 'demo' | 'pipecat';
+
+export function parseTarget(target: string): { kind: TargetKind; variant: DemoVariant; url?: string } {
   if (target.startsWith('ws://') || target.startsWith('wss://')) {
     return { kind: 'demo', variant: 'ok', url: target };
+  }
+  if (target === 'pipecat' || target.startsWith('pipecat:')) {
+    const rest = target === 'pipecat' ? 'ws://127.0.0.1:8765' : target.slice('pipecat:'.length);
+    const url = rest.startsWith('ws://') || rest.startsWith('wss://') ? rest : `ws://${rest}`;
+    return { kind: 'pipecat', variant: 'ok', url };
   }
   const [kindRaw, variantRaw] = target.split(':');
   const variant = (variantRaw ?? 'ok') as DemoVariant;
   const resolved = DEMO_VARIANTS.includes(variant) ? variant : 'ok';
   if (kindRaw === 'mock') return { kind: 'mock', variant: resolved };
   if (kindRaw === 'demo') return { kind: 'demo', variant: resolved };
-  throw new Error(`Unknown target ${target}. Use mock, mock:<variant>, demo, demo:<variant>, or a ws:// URL.`);
+  throw new Error(`Unknown target ${target}. Use mock, mock:<variant>, demo, demo:<variant>, pipecat[:ws://host:port], or a ws:// URL.`);
 }

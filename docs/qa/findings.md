@@ -98,3 +98,16 @@ None open as of the 10 Nov 2026, 03:50 Europe/Berlin fix pass (QA-032, QA-033, Q
 - Login: `/workspace/eunlor-qa/shots/run-4/auth/login-first-1440.png`
 - Scenario editor mobile: `/workspace/eunlor-qa/shots/run-4/scenarios-390-full.png`
 - Empty runs: `/workspace/eunlor-qa/shots/run-4/runs-empty-1440.png`
+
+### Watchdog — 2026-11-10 03:55 Europe/Berlin
+
+Note: WD-004–WD-008 (added 03:10) were dropped when this file was rewritten at 03:43. Re-recorded here; please append, don't overwrite.
+
+| id | sev | area | viewport | finding | evidence | status |
+|---|---|---|---|---|---|---|
+| WD-004 | P2 | Suite pass-rate card | 1440 | Headline didn't reconcile with counts. Now "33.3% · 2/6 scored · 4 failed · 1 judge error". | `docs/screenshots/matrix/suite-all-1440.png` | verified (03:55) |
+| WD-005 | P2 | Suite cost/baseline card | 1440 | Card was titled "Cost / baseline Δ" with a pass-rate delta. Now titled "Baseline Δ". | `docs/screenshots/matrix/suite-all-1440.png` | verified (03:55) |
+| WD-006 | P2 | Failed run detail | 1440 | flaky-2 FAILED showed "—". Now "No confirmation code." | `docs/screenshots/matrix/suite-all-1440.png` | verified (03:55) |
+| WD-007 | P3 | Stacked table column alignment | 1440 | Columns now line up across scenario tables. | `docs/screenshots/matrix/suite-all-1440.png` | verified (03:55) |
+| WD-008 | P3 | Call judge panel indent | 1440 | In the judge_error state the label and reason are indented ~16px further than Audio/Transcript card content. Align to card padding. | `docs/screenshots/matrix/call-judge-error-1440.png` | open |
+| WD-009 | P2 | Uncommitted work | — | ~20 modified/untracked files (leaderboard, pipecat target, examples, CODE_OF_CONDUCT) uncommitted since 03:07. Commit in small local commits once tests pass. | `git status` | open |

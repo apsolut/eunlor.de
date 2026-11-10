@@ -2,7 +2,7 @@ services:
   eunlor:
     build: .
     ports:
-      - "8080:8080"
+      - "${EUNLOR_PORT:-8080}:8080"
     environment:
       HOST: "0.0.0.0"
       PORT: "8080"
@@ -38,7 +38,7 @@ services:
     profiles: ["local"]
     image: ollama/ollama:0.12.6
     ports:
-      - "11434:11434"
+      - "${OLLAMA_PORT:-11434}:11434"
     volumes:
       - ./models/ollama:/root/.ollama
     environment:
@@ -52,7 +52,7 @@ services:
       context: .
       dockerfile: docker/kokoro.Dockerfile
     ports:
-      - "8880:8880"
+      - "${KOKORO_PORT:-8880}:8880"
     volumes:
       - ./models/kokoro:/models:ro
     environment:

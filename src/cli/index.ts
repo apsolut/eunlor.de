@@ -23,6 +23,7 @@ Examples:
   eunlor run --suite scenarios/01-book-table.yaml --target demo --local
   eunlor call --mock
   eunlor seed-demo
+  eunlor report --leaderboard
 `);
 
 program
@@ -237,6 +238,24 @@ program
   .action(async (opts: { out: string }) => {
     const { runSeedDemo } = await import('./seed-demo.js');
     await runSeedDemo(opts.out);
+  });
+
+program
+  .command('report')
+  .description('Write a static HTML leaderboard from suite report.json files (GitHub Pages ready)')
+  .option('--leaderboard', 'Build the target comparison page', false)
+  .option('--runs-dir <dir>', 'Root(s) to scan, comma-separated', 'runs,docs/examples')
+  .option('--out <file>', 'Output HTML path', 'docs/leaderboard/index.html')
+  .action(async (opts: { leaderboard?: boolean; runsDir: string; out: string }) => {
+    if (!opts.leaderboard) {
+      console.error('[eunlor] report currently supports --leaderboard');
+      process.exitCode = 1;
+      return;
+    }
+    const { writeLeaderboard } = await import('../report/leaderboard.js');
+    const roots = opts.runsDir.split(',').map((s) => s.trim()).filter(Boolean);
+    const board = writeLeaderboard({ roots, outFile: opts.out, cwd: process.cwd() });
+    console.log(`[eunlor] leaderboard ${board.targets.length} target(s) from ${board.targets.reduce((n, t) => n + t.runs.length, 0)} report(s) → ${opts.out}`);
   });
 
 program

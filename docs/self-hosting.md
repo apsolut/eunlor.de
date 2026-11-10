@@ -85,3 +85,11 @@ docker compose --profile caddy up --build   # also accepted as --profile https
 If Docker Engine is not installed on the machine, install it from https://docs.docker.com/engine/install/ and retry. Eunlor itself does not require Docker; `pnpm exec tsx src/cli/index.ts serve --mock --host 127.0.0.1` is enough for a local dashboard.
 
 On a fresh clone, compose defaults `AUTH_SECRET` to a development placeholder and `SIGNUP_MODE=open`. Change both before any public bind.
+
+## Docker notes (verified 10 Nov 2026, Europe/Berlin)
+
+The published image is `node:24-bookworm-slim` because the auth store uses `node:sqlite`, which is not available in Node 20. The process runs as UID 1001 (`eunlor`). An entrypoint starts as root only long enough to `chown` bind-mounted `runs/` and `data/`, then drops privileges with `setpriv`.
+
+`docker compose up --build` publishes `${EUNLOR_PORT:-8080}:8080`. If 8080 is already taken, set `EUNLOR_PORT=18080`. Local sidecars: `${OLLAMA_PORT:-11434}` and `${KOKORO_PORT:-8880}`. The `local` profile starts those sidecars; Ollama has no models until you run `scripts/setup-local.sh` or mount an existing `models/ollama` directory.
+
+This box had no distro Docker packages (Debian apt mirrors returned 500). Docker Engine 29.9.3 and Compose 5.7.0 were installed from the official static binaries, and `dockerd` was started with `iptables` disabled (no iptables package). Port publish still works via `docker-proxy`.

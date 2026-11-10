@@ -69,24 +69,26 @@ A drawn diagram lives in [`docs/architecture.svg`](docs/architecture.svg).
 
 ## Docker
 
-`docker` is not required to develop Eunlor. When Docker Engine is installed:
+`docker` is not required to develop Eunlor. The image is `node:24-bookworm-slim` (needed for `node:sqlite`). When Docker Engine is installed:
 
 ```bash
 cp .env.example .env
 docker compose up --build
 # http://127.0.0.1:8080/dashboard  (first account becomes admin)
+# If 8080 is taken: EUNLOR_PORT=18080 docker compose up --build
 
 docker compose --profile local up --build    # Ollama + Kokoro sidecars
 docker compose --profile caddy up --build    # or --profile https
 ```
 
-The image runs as a non-root `eunlor` user and ships a `/health` healthcheck. See [`docs/self-hosting.md`](docs/self-hosting.md).
+The process runs as UID 1001 after an entrypoint chowns bind-mounted `runs/` and `data/`. A `/health` check is built in. The `local` profile needs models from `scripts/setup-local.sh`. See [`docs/self-hosting.md`](docs/self-hosting.md).
 
 ## Docs
 
 - [Scenarios](docs/scenarios.md) · [Targets](docs/targets.md) · [Judges](docs/judges.md)
 - [CI](docs/ci.md) · [Self-hosting](docs/self-hosting.md) · [Contributing](CONTRIBUTING.md)
-- [Security](SECURITY.md) · [Changelog](CHANGELOG.md) · [Roadmap](ROADMAP.md)
+- [Security](SECURITY.md) · [Code of conduct](CODE_OF_CONDUCT.md) · [Changelog](CHANGELOG.md) · [Roadmap](ROADMAP.md)
+- [Case study template](docs/case-study-template.md) · [Leaderboard](docs/leaderboard/index.html)
 
 ## License
 

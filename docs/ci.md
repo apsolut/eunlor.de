@@ -16,3 +16,24 @@ eunlor run --suite scenarios/ --target mock --upload --api-url https://eunlor.ex
 ```
 
 Tokens are created in Settings, start with `eunlor_`, and are stored hashed. See `.github/workflows/` for the in-repo workflow.
+
+## Example red check (a caught regression)
+
+`fixtures/ci/regression-report.json` is a deliberate scorecard where `book-table` falls to 33.3% against `baselines/mock-suite.json` (100%). The gate must fail:
+
+```bash
+pnpm exec tsx src/cli/index.ts gate \
+  --report fixtures/ci/regression-report.json \
+  --baseline baselines/mock-suite.json
+# non-zero exit, e.g. [gate] book-table: pass rate 33.3% is below baseline 100%
+```
+
+`.github/workflows/example-red-check.yml` runs that command on `workflow_dispatch` and is **supposed to go red**. Do not add it to required status checks. Use it when you need a screenshot of CI catching a regression.
+
+## Leaderboard
+
+```bash
+eunlor report --leaderboard --runs-dir runs,docs/examples --out docs/leaderboard/index.html
+```
+
+The page is static (GitHub Pages ready) and uses the same midnight dashboard palette.

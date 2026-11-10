@@ -134,4 +134,12 @@ describe('CI gate against baseline', () => {
     expect(harnessGate.passed).toBe(false);
     expect(harnessGate.failures[0]?.reason).toMatch(/harness crashed/);
   });
+
+  it('fails the gate on the deliberate book-table regression fixture', () => {
+    const report = JSON.parse(readFileSync('fixtures/ci/regression-report.json', 'utf8'));
+    const baseline = JSON.parse(readFileSync('baselines/mock-suite.json', 'utf8'));
+    const result = gateAgainstBaseline(report, baseline);
+    expect(result.passed).toBe(false);
+    expect(result.failures.some((f) => f.scenarioId === 'book-table' && /below baseline/.test(f.reason))).toBe(true);
+  });
 });

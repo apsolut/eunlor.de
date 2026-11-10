@@ -19,3 +19,4 @@ tools/bin/
 data/*.sqlite
 data/*.db
 !data/.gitkeep
+tools/pipecatvenv/

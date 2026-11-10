@@ -55,7 +55,10 @@ export async function runSuite(opts: SuiteRunOptions): Promise<SuiteRunResult> {
     await demo?.close();
   }
 
-  const report = buildSuiteReport(results);
+  const report = buildSuiteReport(results, undefined, {
+    label: target.kind === 'pipecat' ? 'Pipecat WebSocket' : target.kind === 'demo' ? 'Demo agent' : 'Mock suite',
+    target: target.kind === 'pipecat' ? 'Pipecat Harbour Leaf' : target.kind === 'demo' ? 'Harbour Leaf' : 'mock',
+  });
   const outDir = join(opts.runsDir ?? join(process.cwd(), 'runs'), `suite-${stamp()}`);
   mkdirSync(outDir, { recursive: true });
   writeJsonReport(report, join(outDir, 'report.json'));
@@ -69,7 +72,7 @@ export async function runSuite(opts: SuiteRunOptions): Promise<SuiteRunResult> {
 async function executeScenario(
   scenario: ScenarioSpecFile,
   ctx: {
-    targetKind: 'mock' | 'demo';
+    targetKind: ReturnType<typeof parseTarget>['kind'];
     variant: ReturnType<typeof parseTarget>['variant'];
     demoUrl?: string;
     judge: JudgeProvider;
@@ -94,16 +97,27 @@ async function executeScenario(
   const transcript: TranscriptLine[] = [];
   let t = timings.latency.ttfwMs ?? 400;
   const lines = await personaLines(scenario);
+  const pipecat = ctx.targetKind === 'pipecat' && ctx.demoUrl
+    ? await (await import('./pipecat-target.js')).openPipecatSession(ctx.demoUrl)
+    : undefined;
 
-  for (const line of lines) {
-    transcript.push({ t_ms: t, speaker: 'caller', text: line, isFinal: true });
-    const botText =
-      ctx.targetKind === 'demo' && ctx.demoUrl
-        ? await talkToDemoAgent(ctx.demoUrl, line)
-        : demoReply(line, ctx.variant).text;
-    t += 600;
-    transcript.push({ t_ms: t, speaker: 'bot', text: botText, isFinal: true });
-    t += 800;
+  try {
+    for (const line of lines) {
+      transcript.push({ t_ms: t, speaker: 'caller', text: line, isFinal: true });
+      let botText: string;
+      if (pipecat) {
+        botText = await pipecat.ask(line);
+      } else if (ctx.targetKind === 'demo' && ctx.demoUrl) {
+        botText = await talkToDemoAgent(ctx.demoUrl, line);
+      } else {
+        botText = demoReply(line, ctx.variant).text;
+      }
+      t += 600;
+      transcript.push({ t_ms: t, speaker: 'bot', text: botText, isFinal: true });
+      t += 800;
+    }
+  } finally {
+    await pipecat?.close();
   }
 
   const judged = await ctx.judge.score({

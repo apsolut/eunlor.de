@@ -1,0 +1,39 @@
+# Example of a red CI check: a deliberate pass-rate regression on book-table.
+# This workflow is meant to fail. Do not add it to required status checks.
+# Trigger it with "Run workflow" to show reviewers what a caught regression looks like.
+name: example-red-check
+
+on:
+  workflow_dispatch:
+
+jobs:
+  caught-regression:
+    name: Gate fails on a book-table regression
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 9
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile=false
+      - name: Expect the gate to fail
+        run: |
+          set +e
+          pnpm exec tsx src/cli/index.ts gate \
+            --report fixtures/ci/regression-report.json \
+            --baseline baselines/mock-suite.json
+          status=$?
+          set -e
+          if [ "$status" -eq 0 ]; then
+            echo "The gate passed, but this fixture is a deliberate regression."
+            exit 1
+          fi
+          echo "Caught the expected regression (book-table below baseline)."
+          # Re-run without trapping so the job itself is red, like a real PR check.
+          pnpm exec tsx src/cli/index.ts gate \
+            --report fixtures/ci/regression-report.json \
+            --baseline baselines/mock-suite.json
