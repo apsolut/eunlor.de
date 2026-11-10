@@ -26,6 +26,7 @@
   --color-proof-lime: #e4f222;
   --color-fail: #da5c2b;
   --color-fail-soft: rgba(218, 92, 43, 0.16);
+  --color-fail-on-proof: #6e160c;
   --shadow-panel: rgba(0, 0, 0, 0.25) 0px 2px 32px 0px;
   --font: "Inter", "SF Pro Display", -apple-system, system-ui, "Segoe UI", Roboto, sans-serif;
   --mono: "IBM Plex Mono", ui-monospace, "SF Mono", Menlo, monospace;
@@ -51,13 +52,13 @@
   min-height: 44px; display: inline-flex; align-items: center;
 }
 .skip:focus { left: 16px; top: 16px; }
-html, body { margin: 0; background: var(--color-canvas); color: var(--color-heading); font-family: var(--font); }
+html, body { margin: 0; background: var(--color-canvas); color: var(--color-heading); font-family: var(--font); max-width: 100%; overflow-x: hidden; }
 body { min-height: 100vh; font-size: var(--text-body); line-height: 1.6; letter-spacing: -0.011em; font-weight: 400; }
 a { color: inherit; text-decoration: none; }
 a:hover { color: var(--color-heading); }
 button, input, textarea, select { font: inherit; color: inherit; }
 
-.shell { display: grid; grid-template-columns: 220px 1fr; min-height: 100vh; }
+.shell { display: grid; grid-template-columns: 220px 1fr; min-height: 100vh; min-width: 0; width: 100%; max-width: 100%; }
 .rail {
   border-right: 0.5px solid var(--color-rule);
   background: var(--color-deep-frame);
@@ -117,7 +118,11 @@ h2 { font-size: 15px; line-height: 1.6; letter-spacing: -0.011em; font-weight: 5
   color: var(--color-canvas);
   border-color: transparent;
 }
-.kpi.proof .label, .kpi.proof .hint { color: rgba(8,9,10,0.62); }
+.kpi.proof .label, .kpi.proof .hint { color: rgba(8,9,10,0.72); }
+.kpi.proof .kpi-delta { color: #08090a; }
+.kpi.proof .kpi-delta strong { color: #08090a; }
+.kpi.proof .kpi-delta.is-down strong { color: var(--color-fail-on-proof); }
+.kpi.proof .kpi-delta.is-up strong { color: #08090a; }
 .kpi .label { font-family: var(--mono); font-size: 11px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--color-faint); margin: 0 0 8px; }
 .kpi .value { font-size: 28px; line-height: 1; letter-spacing: -0.022em; font-weight: 510; margin: 0; }
 .kpi .hint { margin: 10px 0 0; color: var(--color-muted); font-size: 13px; }
@@ -291,10 +296,10 @@ textarea { min-height: 280px; height: 280px; width: 100%; max-width: 100%; box-s
 
 
 @media (max-width: 900px) {
-  .shell { grid-template-columns: 1fr; align-content: start; }
-  .rail { flex-direction: column; flex-wrap: nowrap; align-items: stretch; border-right: 0; border-bottom: 0.5px solid var(--color-rule); padding: 16px 0 12px; gap: 12px; }
+  .shell { grid-template-columns: 1fr; align-content: start; min-width: 0; overflow-x: hidden; }
+  .rail { flex-direction: column; flex-wrap: nowrap; align-items: stretch; border-right: 0; border-bottom: 0.5px solid var(--color-rule); padding: 16px 0 12px; gap: 12px; min-width: 0; max-width: 100%; overflow-x: hidden; }
   .rail .wordmark { padding: 0 16px 0; }
-  .nav { flex-direction: row; flex-wrap: nowrap; gap: 4px; overflow-x: auto; overflow-y: hidden; -webkit-overflow-scrolling: touch; scrollbar-width: none; padding: 0 16px; }
+  .nav { flex-direction: row; flex-wrap: nowrap; gap: 4px; width: 100%; max-width: 100%; min-width: 0; overflow-x: auto; overflow-y: hidden; -webkit-overflow-scrolling: touch; scrollbar-width: none; overscroll-behavior-x: contain; padding: 0 16px; }
   .nav::-webkit-scrollbar { display: none; }
   .nav a { flex: 0 0 auto; white-space: nowrap; }
   .nav a, .pill, .scenario-list a, .scenario-group summary, .filters a, .auth-alts .pill, .auth-alts a, .panel-hd a, .getting-started a {
@@ -558,10 +563,7 @@ table.grid tr.empty-row td, table.grid td.empty-cell { color: var(--color-muted)
 .live-clock-block { display: flex; flex-direction: column; align-items: flex-start; gap: 0; }
 .live-actions-row { display: flex; align-items: center; gap: 12px; }
 .live-actions-row .pill { align-self: center; margin: 0; }
-.call-grid { min-height: calc(100vh - 240px); }
-.call-judge { min-height: 100%; }
 .call-transcript .transcript { max-height: none; min-height: 200px; }
 @media (max-width: 900px) {
-  .call-grid { min-height: 0; }
   .pill.primary, .cma-submit { width: 100%; }
 }

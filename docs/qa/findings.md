@@ -5,121 +5,96 @@ Viewports: **1440×900** (desktop) and **390×844** (mobile). Axe: wcag2a/aa + b
 
 | id | severity | page/state | viewport | description | screenshot path | status |
 |---|---|---|---|---|---|---|
-| QA-001 | P0 | `/dashboard/calls/:missing` | both | Missing call used to 500-stack-overflow. **Verified in `a854d11` and re-checked in run-3:** branded 404, title “Call not found”, axe clean. | `/workspace/eunlor-qa/shots/run-2/dash-404-1440.png` | verified |
-| QA-002 | P1 | Call inspection `/dashboard/calls/local-e2e` | both | Caller line was labelled `bot`. **Verified:** “Hello from Eunlor…” is `caller`. | `/workspace/eunlor-qa/shots/run-3/dash-calls_local-e2e-1440-fold.png` | verified |
-| QA-003 | P1 | Global keyboard a11y | 1440 | Focus ring on nav pills is visible in screenshots (run-2 and run-3). | `/workspace/eunlor-qa/shots/run-2/focus-tab-1440.png` | verified |
-| QA-004 | P1 | Suite scorecard filters | both | all / failed / flaky pills work; empty filter copy is present. | `/workspace/eunlor-qa/shots/run-2/suite-flaky-empty-1440.png` | verified |
-| QA-005 | P1 | Suite KPI “Cost / baseline Δ” | both | Baseline file loads (`+10.0 pp` / `0.0 pp vs baseline`). Remaining hero-number issue is QA-027. | `/workspace/eunlor-qa/shots/run-2/dash-runs_suite-2026-11-10T010354-797Z-1440-fold.png` | verified |
-| QA-006 | P2 | Global a11y (axe `color-contrast`) | both | Dashboard and auth pages in run-2/run-3 report **0 axe violations** (login/signup 404 on auth-off is expected). | `/workspace/eunlor-qa/shots/run-3/overview-1440-fold.png` | verified |
-| QA-007 | P2 | Call inspection two-column layout | 1440 | Audio + Judge share a top edge. | `/workspace/eunlor-qa/shots/run-3/dash-calls_local-e2e-1440-fold.png` | verified |
-| QA-008 | P2 | Suite / call `0 ms` timings | both | New mock suites show seeded ms. Residual duration mismatch is QA-020. | `/workspace/eunlor-qa/shots/run-2/dash-calls_b9021f91-c57b-4e06-910b-edcb24be434b_suite_suite-2026-11-10T015003-324Z-1440-fold.png` | verified |
-| QA-009 | P2 | Runs list mobile UUID wrap | 390 | Stacked rows; wrap is acceptable. | `/workspace/eunlor-qa/shots/run-2/runs-390-full.png` | verified |
-| QA-010 | P2 | Runs empty state | both | True empty History is reachable when examples are not opted in (`EUNLOR_SHOW_EXAMPLES=1` is required to inject `docs/examples/`). Empty copy offers `eunlor seed-demo`. **Fixed in `2e672bb`.** | `docs/screenshots/matrix/runs-empty-1440.png` | fixed |
-| QA-011 | P2 | Failed call judge panel | 1440 | Per-criterion PASS/FAIL with evidence. | `/workspace/eunlor-qa/shots/run-2/dash-calls_b9021f91-c57b-4e06-910b-edcb24be434b_suite_suite-2026-11-10T015003-324Z-1440-fold.png` | verified |
-| QA-012 | P2 | Suite KPI barge-in | both | `barge-in p50 251 ms` or `—`. | `/workspace/eunlor-qa/shots/run-2/dash-runs_suite-2026-11-10T010354-797Z-1440-fold.png` | verified |
-| QA-013 | P2 | Scenario editor | 390 | Textarea is `width: 100%` with `overflow-wrap: anywhere` and panels use `min-width: 0` so long `goal:` lines wrap instead of clipping the panel. **Fixed in `2e672bb`.** | `/workspace/eunlor-qa/shots/run-3/dash-scenarios-390.png` | fixed |
-| QA-014 | P3 | Live call idle | both | **Verified in run-3:** idle state now explains “No call is running”, how to start (`eunlor call --local`), and a Call my agent button. (Minor leftover: awkward spaces around the inline code, lots of unused stage — see QA-018.) | `/workspace/eunlor-qa/shots/run-3/live-idle-1440.png` | verified |
-| QA-015 | P3 | Runs / overview pass rate | both | Unscored rates now render as **`—`**, matching other empty values. **Fixed in `2e672bb`.** | `docs/screenshots/matrix/overview-empty-1440.png` | fixed |
-| QA-016 | P3 | Copy grammar | both | **Verified in run-3:** “Suite · 1 scenario”, “3 calls across 1 scenario.” | `/workspace/eunlor-qa/shots/run-3/dash-runs-1440-fold.png` | verified |
-| QA-017 | P3 | Example fixture transcript | both | “Hello from Eunlor.” | `/workspace/eunlor-qa/shots/run-3/dash-calls_local-e2e-1440-fold.png` | verified |
-| QA-018 | P3 | Live / Call-my-agent unused stage | 1440 | Live idle is a bordered empty-state card with CLI hint and Call my agent CTA; remaining dark canvas is the midnight shell, not a missing control. **Fixed in `2e672bb`.** | `docs/screenshots/matrix/live-idle-1440.png` | fixed |
-| QA-019 | P3 | 404 error document | both | Real HTML 404 with title/lang. Remaining href bug is QA-028. | `/workspace/eunlor-qa/shots/run-2/dash-404-1440.png` | verified |
-| QA-020 | P2 | Call inspection `local-e2e` | 1440 | Header duration prefers `audioDurationMs` / inbound WAV length so it matches the player (e.g. 4053 ms), not the full timeline end. **Fixed in `2e672bb`.** | `/workspace/eunlor-qa/shots/run-3/dash-calls_local-e2e-1440-fold.png` | fixed |
-| QA-021 | P2 | Runs list KIND column | 1440 | Kind column is nowrap with tighter padding and a min-width so “call” is not clipped to “cal”. **Fixed in `2e672bb`.** | `docs/screenshots/matrix/runs-populated-1440.png` | fixed |
-| QA-022 | P2 | Settings empty tables | 1440 | Empty tokens/invites use a single `colspan` cell (“No tokens yet.” / “No invites yet.”) instead of a one-column broken row. **Fixed in `2e672bb`.** | `docs/screenshots/matrix/settings-1440.png` | fixed |
-| QA-023 | P1 | Settings forms | 390 | Inline forms stack at `max-width: 900px`: Mode then Save, Name then Create token, email then Create invite. Winning CSS is at the end of the stylesheet so a later desktop row rule cannot override it. **Fixed in `2e672bb`.** | `docs/screenshots/matrix/settings-token-390.png` | fixed |
-| QA-024 | P2 | `/login` copy | both | Lede mentions GitHub only when the GitHub provider is configured. Default self-host copy is “Email and password, or a passkey.” **Fixed in `2e672bb`.** | `docs/screenshots/matrix/login-1440.png` | fixed |
-| QA-025 | P3 | Rail footer | 1440 | `.rail-foot` no longer uses `text-transform: uppercase`, so “Local · $0 mode” and signed-in emails stay readable. **Fixed in `2e672bb`.** | `docs/screenshots/matrix/settings-1440.png` | fixed |
-| QA-026 | P3 | Timestamps | both | **Verified in run-3:** Generated / When cells use Berlin-local short dates (`10 Nov, 02:57`, `9 Nov, 21:07`). Suite title is also “Local suite · 10 Nov, 02:57”. | `/workspace/eunlor-qa/shots/run-3/dash-runs-1440-fold.png` | verified |
-| QA-027 | P3 | Suite KPI “Cost / baseline Δ” | both | A near-zero delta renders as **`0 pp`** with hint “on baseline”. Real moves still show a signed `±N.N pp`. **Fixed in `2e672bb`.** | `docs/screenshots/matrix/suite-failed-1440.png` | fixed |
-| QA-028 | P2 | Missing-call 404 | both | “Back to runs” now points at `/dashboard/runs`, not Overview. **Fixed in `2e672bb`.** | `docs/screenshots/matrix/call-missing-1440.png` | fixed |
-| QA-029 | P1 | `pnpm build` / TypeScript | n/a | Verdict comparison uses `CallVerdict` value `'passed'`. `pnpm exec tsc --noEmit` and `pnpm build` are green in `2e672bb`. **Fixed in `2e672bb`.** | (build log) | fixed |
-| QA-030 | P1 | Scenario editor POST | both | `loadScenarioSource` validates the draft first; `writeFileSync` runs only after it loads. Invalid YAML returns 400: “The draft was not saved. The file on disk is unchanged.” Covered by unit + e2e tests. **Fixed in `2e672bb`.** | `docs/screenshots/matrix/scenarios-invalid-1440.png` | fixed |
-| QA-031 | P3 | Overview “Recent pass rate” | both | Hero is a call-weighted average across scored suites (`overviewPassRate`), not the newest 1-call failure. Hint reads “Weighted across N suites”. **Fixed in `2e672bb`.** | `docs/screenshots/matrix/overview-1440.png` | fixed |
-| QA-032 | P3 | Primary nav | 390 | Mobile nav is a single horizontally scrollable row (`flex-wrap: nowrap; overflow-x: auto`), including “Call my agent”, Settings, and Sign out. Rail no longer stretches a gap under the tabs on short pages. **Fixed in `2e672bb`.** | `docs/screenshots/matrix/live-idle-390.png` | fixed |
-
-| WD-001 | P2 | Call judge_error panel | 1440 | Empty divider above `judge_error` (`.reason` border-top with no score rows). Border is omitted when the reason block is the first child of the judge body. **Fixed in `2e672bb`.** Merged from `docs/watchdog-findings.md` (2026-11-10 02:55 Berlin). | `docs/screenshots/matrix/call-judge-error-1440.png` | verified (watchdog 03:10) |
-| WD-002 | P2 | Primary nav wrap | 390 | Same as QA-032: single scrollable tab row. **Fixed in `2e672bb`.** | `docs/screenshots/matrix/live-idle-390.png` | verified (watchdog 03:10) |
-| WD-003 | P2 | Live idle empty state | 390 | Empty state is a bordered card flush with the 16px stage gutter (no extra 40px indent). **Fixed in `2e672bb`.** | `docs/screenshots/matrix/live-idle-390.png` | verified (watchdog 03:10) |
-| WD-004 | P2 | Suite scorecard pass-rate card | 1440 | Drop-verdict fixture calls were excluded from `failed`/`scored`, so 66.7% ignored three mid-call drops. `drop` now counts as failed; the hint reads “2 passed · 4 failed of 6 scored · 1 judge error”. **Fixed.** | `docs/screenshots/matrix/suite-all-1440.png` | fixed |
-| WD-005 | P2 | Suite scorecard cost card | 1440 | Card was titled "COST / BASELINE Δ" with a pass-rate delta as the headline. Retitled to "Baseline Δ"; $0 local stays in the hint. **Fixed in the two-column / live / overview pass.** | `docs/screenshots/matrix/suite-all-1440.png` | fixed |
-| WD-006 | P2 | Suite scenario tables, failed run detail | 1440 | Detail now falls back to `failure.message`, then the judge task-success reason. Flaky-2 shows “No confirmation code.” **Fixed.** | `docs/screenshots/matrix/suite-all-1440.png` | fixed |
-| WD-007 | P3 | Suite scenario tables column alignment | 1440 | Scenario group tables use `table-layout: fixed` with a shared column template. **Fixed.** | `docs/screenshots/matrix/suite-all-1440.png` | fixed |
-| WD-008 | P3 | Call judge panel indent | 1440 | `.judge-body` no longer double-pads `.reason`; judge_error text aligns with the 24px card padding used by Audio/Transcript. **Fixed.** | `docs/screenshots/matrix/call-judge-error-1440.png` | fixed |
-
+| QA-001 | P0 | `/dashboard/calls/:missing` | both | Branded 404, “Call not found”. Re-checked in run-4. | `/workspace/eunlor-qa/shots/run-4/dash-404-1440.png` | verified |
+| QA-002 | P1 | Call inspection | both | Caller / bot labels correct. | `/workspace/eunlor-qa/shots/run-4/call-local-e2e-1440-fold.png` | verified |
+| QA-003 | P1 | Keyboard focus | 1440 | Nav focus ring is visible. | `/workspace/eunlor-qa/shots/run-2/focus-tab-1440.png` | verified |
+| QA-004 | P1 | Suite filters | both | all / failed / flaky work. | `/workspace/eunlor-qa/shots/run-2/suite-flaky-empty-1440.png` | verified |
+| QA-005 | P1 | Baseline KPI | both | Baseline file loads. Copy polish is QA-027. | `/workspace/eunlor-qa/shots/run-4/dash-runs-1440-fold.png` | verified |
+| QA-006 | P2 | Axe contrast (general) | both | Most dashboard pages are clean. Residual lime-on-delta contrast is QA-033. | `/workspace/eunlor-qa/shots/run-4/overview-1440-fold.png` | verified |
+| QA-007 | P2 | Call two-column layout | 1440 | Audio and Judge share a top edge. Remaining empty Judge well is QA-034. | `/workspace/eunlor-qa/shots/run-4/call-local-e2e-1440-fold.png` | verified |
+| QA-008 | P2 | `0 ms` timings | both | Seeded mock timings; duration mismatch was QA-020. | `/workspace/eunlor-qa/shots/run-4/call-local-e2e-1440-fold.png` | verified |
+| QA-009 | P2 | Mobile UUID wrap | 390 | Stacked rows, acceptable wrap. | `/workspace/eunlor-qa/shots/run-2/runs-390-full.png` | verified |
+| QA-010 | P2 | Empty History / Overview | both | **Verified in `c1ea6a1`:** examples are opt-in (`EUNLOR_SHOW_EXAMPLES=1`). Empty Overview shows “— / No suite yet”, “0 / No calls recorded”, “No runs yet. Start with eunlor seed-demo or Call my agent.” Empty Runs shows “0 RUNS” and the same starter copy. | `/workspace/eunlor-qa/shots/run-4/overview-empty-1440.png` | verified |
+| QA-011 | P2 | Failed-call judge | 1440 | Per-criterion PASS/FAIL with evidence. | `/workspace/eunlor-qa/shots/run-2/dash-calls_b9021f91-c57b-4e06-910b-edcb24be434b_suite_suite-2026-11-10T015003-324Z-1440-fold.png` | verified |
+| QA-012 | P2 | Barge-in KPI | both | Real ms or “no barge-ins recorded”. | `/workspace/eunlor-qa/shots/run-4/dash-runs-1440-fold.png` | verified |
+| QA-013 | P2 | Scenario editor wrap | 390 | **Verified:** textarea `pre-wrap`; `goal:` line wraps in full (“…7:00 PM under the name Maya Chen.”). File list now shows titles + filenames. | `/workspace/eunlor-qa/shots/run-4/scenarios-390-full.png` | verified |
+| QA-014 | P3 | Live idle | both | Idle copy, how to start, Call my agent CTA. | `/workspace/eunlor-qa/shots/run-4/live-idle-1440.png` | verified |
+| QA-015 | P3 | Null pass rates | both | **Verified:** unscored calls show **—**, not `n/a`. | `/workspace/eunlor-qa/shots/run-4/dash-runs-1440-fold.png` | verified |
+| QA-016 | P3 | Pluralization | both | “1 scenario” / “3 calls across 1 scenario.” | `/workspace/eunlor-qa/shots/run-4/dash-runs-1440-fold.png` | verified |
+| QA-017 | P3 | Example transcript typo | both | “Hello from Eunlor.” | `/workspace/eunlor-qa/shots/run-4/call-local-e2e-1440-fold.png` | verified |
+| QA-018 | P3 | Unused live stage | 1440 | **Verified:** live idle is filled with TTFW / barge-in / silence / cost KPIs, transcript, judge preview, and scenario goals. | `/workspace/eunlor-qa/shots/run-4/live-idle-1440.png` | verified |
+| QA-019 | P3 | 404 document | both | Real HTML 404 with title/lang. | `/workspace/eunlor-qa/shots/run-4/dash-404-1440.png` | verified |
+| QA-020 | P2 | Call duration vs WAV | 1440 | **Verified:** header “Duration 4053 ms” matches inbound WAV / `<audio>` 4.05s (`0:00 / 0:04`). | `/workspace/eunlor-qa/shots/run-4/call-local-e2e-1440-fold.png` | verified |
+| QA-021 | P2 | KIND column clip | 1440 | **Verified:** “call” and “suite” are fully visible (padding now `12px 10px`, min-width 4.5rem). | `/workspace/eunlor-qa/shots/run-4/dash-runs-1440-fold.png` | verified |
+| QA-022 | P2 | Settings empty tables | 1440 | **Verified:** “No tokens yet.” and “No invites yet.” span the full table width. | `/workspace/eunlor-qa/shots/run-4/auth/settings-1440.png` | verified |
+| QA-023 | P1 | Settings forms | 390 | **Verified:** fields stack full-width; Create token / Save / Create invite sit under their inputs, left-aligned. No more Save-left / Mode-right split. | `/workspace/eunlor-qa/shots/run-4/auth/settings-390.png` | verified |
+| QA-024 | P2 | Login GitHub copy | both | **Verified:** without GitHub configured, lede is “Email and password, or a passkey.” No GitHub button. | `/workspace/eunlor-qa/shots/run-4/auth/login-first-1440.png` | verified |
+| QA-025 | P3 | Rail footer uppercase | 1440 | **Verified:** `text-transform: none`. Footer reads `Local · $0 mode` and `qa-admin@example.com`, not “SO MODE”. | `/workspace/eunlor-qa/shots/run-4/dash-runs-1440-fold.png` | verified |
+| QA-026 | P3 | Timestamps | both | Berlin-local short dates (`10 Nov, 03:37`). | `/workspace/eunlor-qa/shots/run-4/dash-runs-1440-fold.png` | verified |
+| QA-027 | P3 | Baseline Δ hero | both | **Verified:** matching suite shows **`0 pp`** with hint “on baseline”. A real lift still shows `+10.0 pp`. | `/workspace/eunlor-qa/shots/run-4/dash-runs-1440-fold.png` | verified |
+| QA-028 | P2 | 404 “Back to runs” | both | **Verified:** `href="/dashboard/runs"`. | `/workspace/eunlor-qa/shots/run-4/dash-404-1440.png` | verified |
+| QA-029 | P1 | `pnpm build` | n/a | **Verified on `c1ea6a1`:** `tsc` + asset copy succeeds. | (run-4 build log) | verified |
+| QA-030 | P1 | Scenario save order | both | **Verified:** invalid draft is rejected first. Copy: “The draft was not saved. The file on disk is unchanged.” SHA of `01-book-table.yaml` unchanged after a bad POST. | `/workspace/eunlor-qa/shots/run-4/scenarios-invalid-1440.png` | verified |
+| QA-031 | P3 | Overview latest 0% hero | both | **Verified:** hero is now **Recent pass rate 86.4%**, “Weighted across 3 suites vs previous run.” Latest 0% is a secondary delta (contrast of that delta is QA-033). | `/workspace/eunlor-qa/shots/run-4/overview-1440-fold.png` | verified |
+| QA-032 | P2 | Primary nav overflow | 390 | At 390 the nav used to widen the document to 465px and clip “Call my agent”. **Fixed:** `.nav` is a `min-width:0` horizontal scroller inside a `max-width:100%` rail; `html`/`body`/`shell` cannot grow past the viewport. e2e asserts `document.scrollWidth <= 390` on every primary page (and login) at 390. | `docs/screenshots/matrix/overview-390.png` | fixed |
+| QA-033 | P2 | Overview lime KPI delta | both | Axe `color-contrast` failed on `.kpi-delta` over lime (`#8a8f98` 2.63:1, `#da5c2b` 3.06:1). **Fixed:** dark ink `#08090a` on `#e4f222` (~17:1) and `--color-fail-on-proof` `#6e160c` for negative deltas (~9.5:1), both above 4.5:1. | `docs/screenshots/matrix/overview-1440.png` | fixed |
+| QA-034 | P3 | Call inspection Judge column | 1440 | Judge stretched into an empty well because `.call-judge` had `min-height:100%` on a tall `.call-grid`. **Fixed:** dropped those min-heights; the card shrinks to its criteria (`align-self: start`, grid `align-items: start`). | `docs/screenshots/matrix/call-passed-1440.png` | fixed |
 
 ## Loop log
 
 ### Run-1 — 2026-11-10 02:07–02:15 Europe/Berlin
 
-- **Commit:** `e7b645b`
-- **Captures:** `/workspace/eunlor-qa/shots/run-1/`
-- Opened QA-001–QA-019.
+- **Commit:** `e7b645b`. Opened QA-001–QA-019.
 
 ### Run-2 — 2026-11-10 02:50–02:54 Europe/Berlin
 
-- **Commit:** `a854d11` (includes Better Auth and polish).
-- **Captures:** `/workspace/eunlor-qa/shots/run-2/` and `.../auth/`
-- Verified most P0/P1 dashboard bugs from run-1; opened QA-020–QA-027.
+- **Commit:** `a854d11`. Verified most P0/P1 dashboard bugs; opened QA-020–QA-027.
 
 ### Run-3 — 2026-11-10 02:56–03:02 Europe/Berlin
 
-- **Code under test:** uncommitted **working tree** on top of `a854d11` (no newer commit existed; `src/dashboard/*`, `src/auth/*`, `src/live/`, Overview, live-client, format helpers, etc. were dirty). Stated explicitly so this is not mistaken for a clean HEAD review.
-- **Servers:** `tsx` mock unauth `127.0.0.1:18084`; auth-on `127.0.0.1:18085`. `pnpm build` failed (QA-029).
-- **Data:** mock book-table (pass) + buggy-refund (fail) suites, copied local-e2e / 20-scenario suite, docs/examples.
-- **Captures:** `/workspace/eunlor-qa/shots/run-3/` and `.../auth/` (54 automated shots + overview, live idle, invalid YAML, settings, focus).
-- **States reviewed:** Overview (desktop+mobile), Runs, suite filters, call pass/fail, 404, live idle, scenarios + invalid YAML, Call my agent, first-user login/signup, login error, settings desktop+mobile, signed-in Overview.
-- **Axe:** 0 violations on dashboard and settings. Console: `/transcripts` SSE is 200 (Playwright abort on navigation is not a product 404); `/api/live/state` returns `idle`.
-- **Verified this loop:** QA-014, QA-016, QA-026.
-- **Still open:** QA-010, 013, 015, 018, 020–025, 027.
-- **Opened:** QA-028–QA-032.
+- **Code:** dirty tree on `a854d11` (no newer commit yet). Opened QA-028–QA-032.
 
-## Counts after run-3
+### Run-4 — 2026-11-10 03:37–03:40 Europe/Berlin
+
+- **Commit tested:** `c1ea6a1` (`fix(dashboard): CMA primary CTA, scenario preview, and live clock alignment`), which includes `2e672bb` “QA P1–P3 fixes” and later polish. Official HEAD, not the still-dirty working tree (docs, auth, CLI doctor/init, security — not exercised here).
+- **Servers:** mock unauth `127.0.0.1:18086`; auth-on `127.0.0.1:18087`; empty-runs `18088`.
+- **Captures:** `/workspace/eunlor-qa/shots/run-4/` and `.../auth/`.
+- **Verified this loop:** QA-010, 013, 015, 018, 020–025, 027–031.
+- **Still open:** QA-032 (escalated to P2).
+- **Opened:** QA-033, QA-034.
+- **Axe:** serious contrast only on Overview lime `.kpi-delta`; other dashboard pages 0. Login/signup 404 on auth-off is expected.
+
+## Counts after run-4
 
 | severity | open | verified |
 |---|---|---|
 | P0 | 0 | 1 |
-| P1 | 3 | 4 |
-| P2 | 7 | 6 |
-| P3 | 6 | 5 |
-| **total** | **16 open** | **16 verified** |
-
-## Worst remaining (builder should take these next)
-
-1. **QA-030 (P1)** — Scenario editor writes invalid YAML to disk before validating, destroying the previous file.
-2. **QA-029 (P1)** — `pnpm build` / `tsc` is broken (`views.ts:136` `'pass'` vs `CallVerdict`).
-3. **QA-023 (P1)** — Settings forms still fall apart at 390px (Save vs Mode, Create token/invite).
-
-Honorable mention: **QA-020** (8093 ms vs 4.05s audio) and **QA-021** (“cal” clipped KIND column).
-
-## Best current screenshots (run-3)
-
-- Overview desktop: `/workspace/eunlor-qa/shots/run-3/overview-1440-fold.png`
-- Overview mobile: `/workspace/eunlor-qa/shots/run-3/dash--390-fold.png`
-- Runs desktop: `/workspace/eunlor-qa/shots/run-3/dash-runs-1440-fold.png`
-- Call pass: `/workspace/eunlor-qa/shots/run-3/dash-calls_local-e2e-1440-fold.png`
-- Live idle: `/workspace/eunlor-qa/shots/run-3/live-idle-1440.png`
-- Invalid YAML: `/workspace/eunlor-qa/shots/run-3/scenarios-invalid-1440.png`
-- Settings desktop: `/workspace/eunlor-qa/shots/run-3/auth/settings-1440.png`
-- Settings mobile (failure): `/workspace/eunlor-qa/shots/run-3/auth/settings-390.png`
-- Login: `/workspace/eunlor-qa/shots/run-3/auth/login-first-1440.png`
-
-
-### Builder — 2026-11-10 03:05 Europe/Berlin
-
-- **Commit:** `2e672bb` (`feat(dashboard): live console, overview, and QA P1–P3 fixes`). Local commit only; not pushed.
-- **Build:** `pnpm exec tsc --noEmit` and `pnpm build` green. Unit: 72 passed, 1 skipped. Playwright e2e: 9/9.
-- **P1s:** QA-030 (validate-before-write + unit/e2e), QA-029 (CallVerdict `passed`), QA-023 (settings forms stack at 390).
-- **Also closed:** QA-010, 013, 015, 018, 020–022, 024, 025, 027, 028, 031, 032, and watchdog WD-001–WD-003 (merged from `docs/watchdog-findings.md`).
-- Matrix recaptured under `docs/screenshots/matrix/` (29 states × 2 viewports). Official shots in `docs/screenshots/` updated from that matrix.
-
-## Counts after `2e672bb`
-
-| severity | open | verified/fixed |
-|---|---|---|
-| P0 | 0 | 1 |
 | P1 | 0 | 7 |
-| P2 | 0 | 16 |
+| P2 | 0 | 15 |
 | P3 | 0 | 11 |
-| **total** | **0 open** | **35 verified/fixed** (includes WD-001–003) |
+| **total** | **0 open** | **34 verified** |
 
+## Worst remaining
+
+None open as of the 10 Nov 2026, 03:50 Europe/Berlin fix pass (QA-032, QA-033, QA-034).
+
+### Fix pass — 2026-11-10 ~03:50 Europe/Berlin
+
+- **QA-032:** nav scrolls inside itself; page `scrollWidth` stays at 390. e2e coverage added.
+- **QA-033:** dark text and dark red `#6e160c` on the lime proof card.
+- **QA-034:** Judge card is content-sized again.
+
+## Best current screenshots (run-4)
+
+- Overview desktop: `/workspace/eunlor-qa/shots/run-4/overview-1440-fold.png`
+- Overview empty: `/workspace/eunlor-qa/shots/run-4/overview-empty-1440.png`
+- Overview mobile (nav clip): `/workspace/eunlor-qa/shots/run-4/overview-390-fold.png`
+- Runs desktop: `/workspace/eunlor-qa/shots/run-4/dash-runs-1440-fold.png`
+- Call pass: `/workspace/eunlor-qa/shots/run-4/call-local-e2e-1440-fold.png`
+- Live idle: `/workspace/eunlor-qa/shots/run-4/live-idle-1440.png`
+- Call my agent: `/workspace/eunlor-qa/shots/run-4/dash-call-my-agent-1440-fold.png`
+- Settings desktop: `/workspace/eunlor-qa/shots/run-4/auth/settings-1440.png`
+- Settings mobile: `/workspace/eunlor-qa/shots/run-4/auth/settings-390.png`
+- Login: `/workspace/eunlor-qa/shots/run-4/auth/login-first-1440.png`
+- Scenario editor mobile: `/workspace/eunlor-qa/shots/run-4/scenarios-390-full.png`
+- Empty runs: `/workspace/eunlor-qa/shots/run-4/runs-empty-1440.png`

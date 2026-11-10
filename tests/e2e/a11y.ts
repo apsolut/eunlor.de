@@ -51,3 +51,26 @@ export async function assertTapTargets(page: Page): Promise<void> {
   });
   if (small.length) throw new Error(`tap targets under 44px:\n${small.join('\n')}`);
 }
+
+export async function assertNoHorizontalPageScroll(page: Page, label: string): Promise<void> {
+  const result = await page.evaluate(() => {
+    const viewport = window.innerWidth;
+    const html = document.documentElement.scrollWidth;
+    const body = document.body.scrollWidth;
+    const nav = document.querySelector<HTMLElement>('.nav');
+    return {
+      viewport,
+      html,
+      body,
+      navScrollWidth: nav?.scrollWidth ?? 0,
+      navClientWidth: nav?.clientWidth ?? 0,
+    };
+  });
+  const pageWidth = Math.max(result.html, result.body);
+  if (pageWidth > result.viewport + 1) {
+    throw new Error(
+      `horizontal page scroll on ${label}: document.scrollWidth=${pageWidth} viewport=${result.viewport}` +
+        (result.navScrollWidth ? ` (nav scrollWidth=${result.navScrollWidth} clientWidth=${result.navClientWidth})` : ''),
+    );
+  }
+}

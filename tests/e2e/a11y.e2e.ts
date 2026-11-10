@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { assertTapTargets, expectNoSeriousAxe } from './a11y.js';
+import { assertNoHorizontalPageScroll, assertTapTargets, expectNoSeriousAxe } from './a11y.js';
 import { startFixtureWorld, withBrowser } from './harness.js';
 
 describe('axe and mobile targets', () => {
@@ -29,6 +29,7 @@ describe('axe and mobile targets', () => {
           await page.goto(url, { waitUntil: 'domcontentloaded' });
           await expectNoSeriousAxe(page, `${label} 390`);
           await assertTapTargets(page);
+          await assertNoHorizontalPageScroll(page, `${label} 390`);
         }
       });
     } finally {
@@ -46,6 +47,7 @@ describe('axe and mobile targets', () => {
         await page.setViewportSize({ width: 390, height: 844 });
         await expectNoSeriousAxe(page, 'login 390');
         await assertTapTargets(page);
+        await assertNoHorizontalPageScroll(page, 'login 390');
 
         await page.setViewportSize({ width: 1440, height: 900 });
         await page.goto(`${base}/signup`, { waitUntil: 'domcontentloaded' });
