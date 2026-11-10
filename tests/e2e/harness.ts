@@ -192,7 +192,7 @@ export async function startFixtureWorld(opts?: { auth?: boolean; empty?: boolean
     process.env.AUTH_SECRET = 'test-secret-at-least-32-chars-long!!';
     process.env.EUNLOR_AUTH = 'on';
     process.env.EUNLOR_AUTH_DB = join(root, 'auth.sqlite');
-    process.env.SIGNUP_MODE = 'invite';
+    delete process.env.SIGNUP_MODE;
   } else {
     delete process.env.AUTH_SECRET;
     delete process.env.EUNLOR_AUTH;
