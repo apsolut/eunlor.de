@@ -6,7 +6,7 @@ The name comes from Eunomia, the Greek goddess of good order and fair law, and i
 
 Week 1 goal: place an outbound call to a target bot and stream a **live transcript**.
 
-> **Status (Week 1 scaffold):** provider-agnostic interfaces (`Telephony`, `STT`, `TTS`, `AgentTarget`) with **mock implementations** working end-to-end. Real Twilio / Deepgram / TTS adapters are stubs pending provider research. No paid API calls required for local mock mode.
+> **Status (Weeks 1–3 local):** mock and free local-mode e2e, 20 YAML scenarios, mock/Ollama judges, the Harbour Leaf demo agent, a dark reports dashboard, website-widget and Vapi / ElevenLabs / Pipecat adapters (mock-server tested), and a GitHub Actions eval workflow. Hosted Twilio/Deepgram still need keys. No paid API calls are required for local mock mode.
 
 ## Quick start (mock, zero credentials)
 
@@ -29,11 +29,19 @@ Live transcript while the server is up:
 - SSE: `GET /transcripts`
 - WS: `/live`
 - Health: `GET /health`
+- Dashboard: `GET /dashboard` (also `/dashboard/live`, `/dashboard/scenarios`, `/dashboard/call-my-agent`)
+
+```bash
+pnpm exec tsx src/cli/index.ts serve --mock --port 8080
+# open http://127.0.0.1:8080/dashboard
+```
+
+Visual QA screenshots (1440 and 390) land in `docs/screenshots/` via `pnpm exec tsx scripts/screenshot-dashboard.ts`.
 
 
 ## Free local mode ($0, no API keys)
 
-Install small local tools once (whisper.cpp `tiny.en`, Kokoro ONNX int8, Ollama `llama3.2:1b`):
+Install small local tools once (whisper.cpp `base.en` when present, otherwise `tiny.en`, plus a prompt so “Eunlor” transcribes more reliably; Kokoro ONNX int8; Ollama `llama3.2:1b`):
 
 ```bash
 ./scripts/setup-local.sh
@@ -108,9 +116,25 @@ src/
   transcript/    # console + JSONL + SSE/WS fan-out
   metrics/       # time-to-first-word scaffold
   mock/          # fake Twilio Media Streams client
-  cli/           # `eunlor call|serve`
-  server.ts      # Fastify HTTP + WS
+  cli/           # `eunlor call|serve|run|gate`
+  dashboard/     # Fastify-served reports UI
+  web/           # website widget discovery + Playwright session
+  adapters/      # Vapi, ElevenLabs Agents, Pipecat WebSocket clients
+  scenario/ judge/ persona/ agent/demo/ run/ report/
+  server.ts      # Fastify HTTP + WS + dashboard
 ```
+
+## Website adapter
+
+Playwright (optional, tests use system Chrome when present) opens a page, discovers the widget button by vendor fingerprints (Vapi, Retell, ElevenLabs, Intercom, Drift), then accessible-name heuristics including iframes, then a stubbed vision fallback. `getUserMedia` can be overridden with a TTS WAV; bot audio is tapped from `RTCPeerConnection` tracks or `<audio>` elements. Text widgets are filled and submitted. Hints are cached per URL path. Tests only hit the local fixtures in `fixtures/widgets/`.
+
+## Provider adapters
+
+`VapiAdapter`, `ElevenLabsAgentAdapter` and `PipecatAdapter` speak the public WebSocket shapes and are unit-tested against in-process mock servers. No API keys are required or used.
+
+## CI
+
+`.github/workflows/eval.yml` runs typecheck, tests, build, the mock suite, the baseline gate (`eunlor gate`), uploads JUnit, and posts `comment.md` on pull requests. The workflow is in the repo but is not pushed until Alek opens a remote.
 
 ## Env vars
 
@@ -123,7 +147,7 @@ See `.env.example`.
 | **1** | Outbound call + Media Streams bridge + live transcript (mock e2e green; provider research for real STT/telephony) |
 | **2** | Caller-persona TTS injection (two-way audio), turn detection, richer latency metrics |
 | **3** | Eval harness: scenario scripts, assertions on transcript, scoring reports |
-| **4** | Multi-provider adapters, CI fixtures, docs + first public release |
+| **4** | Docs polish, public release, case study (still ahead) |
 
 ## License
 

@@ -1,0 +1,82 @@
+name: eval
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  mock-suite:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      checks: write
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 9
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm typecheck
+      - run: pnpm test
+      - run: pnpm build
+      - name: Mock suite
+        run: pnpm suite
+      - name: Gate against baseline
+        run: |
+          REPORT=$(ls -1dt runs/suite-*/report.json | head -n1)
+          pnpm exec tsx src/cli/index.ts gate --report "$REPORT" --baseline baselines/mock-suite.json
+      - name: Upload JUnit
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: junit
+          path: runs/suite-*/junit.xml
+      - name: Publish JUnit
+        if: always()
+        uses: mikepenz/action-junit-report@v5
+        with:
+          report_paths: runs/suite-*/junit.xml
+      - name: PR scorecard comment
+        if: github.event_name == 'pull_request'
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const fs = require('fs');
+            const { execSync } = require('child_process');
+            let file;
+            try {
+              file = execSync('ls -1dt runs/suite-*/comment.md', { encoding: 'utf8' }).trim().split('\n')[0];
+            } catch {
+              core.warning('no comment.md');
+              return;
+            }
+            const body = fs.readFileSync(file, 'utf8');
+            const { data: comments } = await github.rest.issues.listComments({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              issue_number: context.issue.number,
+            });
+            const tag = '<!-- eunlor-scorecard -->';
+            const existing = comments.find((c) => c.body && c.body.includes(tag));
+            const text = `${tag}\\n${body}`;
+            if (existing) {
+              await github.rest.issues.updateComment({
+                owner: context.repo.owner,
+                repo: context.repo.repo,
+                comment_id: existing.id,
+                body: text,
+              });
+            } else {
+              await github.rest.issues.createComment({
+                owner: context.repo.owner,
+                repo: context.repo.repo,
+                issue_number: context.issue.number,
+                body: text,
+              });
+            }

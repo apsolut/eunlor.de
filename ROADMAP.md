@@ -31,6 +31,16 @@ These are estimates for a solo launch with no paid promotion.
 - [x] Provider research Page
 - [x] Name decided: Eunlor (YOON-lor), from Eunomia, the Greek goddess of good order and fair law
 
+## Progress (10 Nov 2026)
+- [x] Bot: free local mode (whisper.cpp with an Eunlor prompt and optional `base.en`, Kokoro ONNX, Ollama) and a docker-compose `local` profile
+- [x] Bot: 20 YAML scenarios, mock + Ollama judges, scripted + LLM personas, Harbour Leaf demo agent, `eunlor run`
+- [x] Bot: failure taxonomy, drop detection, JSON / JUnit / Markdown / HTML reports, CI gate
+- [x] Bot: dark reports dashboard (runs, scorecard, call audio + transcript, live SSE, scenario editor, Call My Agent)
+- [x] Bot: website widget adapter (fingerprints, a11y + iframes, vision stub) tested on local fixtures only
+- [x] Bot: Vapi, ElevenLabs Agents and Pipecat WebSocket adapters, mock-server unit tests, no keys
+- [x] Bot: GitHub Actions eval workflow (not pushed), JUnit upload, Markdown PR comment, `eunlor gate`
+- [ ] Alek: domains, GitHub org, npm/PyPI, @eunlor, Twilio card, API keys — still blocked on him
+
 ## Week 1: 9 to 15 Nov. The core runs locally with no keys
 - [ ] Bot: adapter interfaces (`Transport`, `STT`, `TTS`, `LLM`, `Scorer`, `Reporter`) and a provider registry
 - [ ] Bot: YAML scenario schema (persona, goal, script hints, perturbations, assertions) and a validator

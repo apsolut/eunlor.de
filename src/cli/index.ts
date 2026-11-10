@@ -156,6 +156,29 @@ program
     }
   });
 
+program
+  .command('gate')
+  .description('Compare a suite report.json to a committed baseline')
+  .requiredOption('--report <path>', 'Path to report.json')
+  .option('--baseline <path>', 'Committed baseline JSON', 'baselines/mock-suite.json')
+  .action(async (opts: { report: string; baseline: string }) => {
+    const { readFileSync, existsSync } = await import('node:fs');
+    const { gateAgainstBaseline } = await import('../report/gate.js');
+    if (!existsSync(opts.baseline)) {
+      console.log(`[eunlor] no baseline at ${opts.baseline}; skipping gate`);
+      return;
+    }
+    const report = JSON.parse(readFileSync(opts.report, 'utf8'));
+    const baseline = JSON.parse(readFileSync(opts.baseline, 'utf8'));
+    const result = gateAgainstBaseline(report, baseline);
+    if (!result.passed) {
+      for (const f of result.failures) console.error(`[gate] ${f.scenarioId}: ${f.reason}`);
+      process.exitCode = 1;
+      return;
+    }
+    console.log('[eunlor] gate passed');
+  });
+
 program.parseAsync(process.argv).catch((err) => {
   console.error(err);
   process.exitCode = 1;
