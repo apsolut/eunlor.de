@@ -6,7 +6,7 @@ import { startServer } from '../src/server.js';
 import { createMockProviders } from '../src/providers/index.js';
 import { renderCallBody } from '../src/dashboard/views.js';
 import type { CallView } from '../src/dashboard/data.js';
-import { twilioSignatureValid, signTwilioRequest } from '../src/auth/twilio-signature.js';
+import { twilioSignatureValid, twilioSignatureValidAny, twilioWebhookUrlCandidates, signTwilioRequest } from '../src/auth/twilio-signature.js';
 import { isSafeSegment, safeResolve, rateLimit, resetRateLimits, originAllowed, isLoginPath } from '../src/security/http.js';
 
 const prev = { ...process.env };
@@ -218,3 +218,21 @@ function walkText(root: string): string {
   walk(root);
   return chunks.join('\n');
 }
+
+describe('twilioWebhookUrlCandidates', () => {
+  it('includes https and wss forms, with and without a trailing slash', () => {
+    const urls = twilioWebhookUrlCandidates('https://example.test', '/media-stream');
+    expect(urls).toContain('https://example.test/media-stream');
+    expect(urls).toContain('wss://example.test/media-stream');
+    expect(urls).toContain('https://example.test/media-stream/');
+    expect(urls).toContain('wss://example.test/media-stream/');
+  });
+
+  it('accepts a signature computed over the wss Stream URL', () => {
+    const token = 'twilio-test-token';
+    const urls = twilioWebhookUrlCandidates('https://example.test', '/media-stream');
+    const sig = signTwilioRequest(token, 'wss://example.test/media-stream');
+    expect(twilioSignatureValid({ authToken: token, url: 'https://example.test/media-stream', signature: sig })).toBe(false);
+    expect(twilioSignatureValidAny({ authToken: token, urls, signature: sig })).toBe(true);
+  });
+});

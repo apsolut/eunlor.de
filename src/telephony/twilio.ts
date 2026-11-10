@@ -47,7 +47,8 @@ export function loadTwilioConfig(env: NodeJS.ProcessEnv = process.env): TwilioCo
 
 /** Build TwiML that connects the call audio to our Media Streams WebSocket. */
 export function buildStreamTwiml(wsUrl: string, callId: string): string {
-  // Twilio Media Streams: <Connect><Stream url="wss://...">
+  // Twilio Media Streams: <Connect><Stream url="wss://..."> with custom Parameters.
+  // Do not put query strings on the Stream URL (Twilio error 31920).
   return `<?xml version="1.0" encoding="UTF-8"?>
 <Response>
   <Connect>

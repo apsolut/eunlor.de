@@ -159,7 +159,7 @@ export async function startServer(opts: ServerOptions): Promise<EunlorServer> {
     const q = req.query as Record<string, string>;
     const body = (req.body ?? {}) as Record<string, string>;
     const callId = q.callId || body.callId || `call_${Date.now()}`;
-    const wsUrl = publicUrlToWs(resolvePublicBase(), `/media-stream?callId=${encodeURIComponent(callId)}`);
+    const wsUrl = publicUrlToWs(resolvePublicBase(), '/media-stream');
     reply.type('text/xml').send(buildStreamTwiml(wsUrl, callId));
   });
 
@@ -167,7 +167,7 @@ export async function startServer(opts: ServerOptions): Promise<EunlorServer> {
     const q = req.query as Record<string, string>;
     const body = (req.body ?? {}) as Record<string, string>;
     const callId = q.callId || body.CallSid || body.callId || `inbound_${Date.now()}`;
-    const wsUrl = publicUrlToWs(resolvePublicBase(), `/inbound/media-stream?callId=${encodeURIComponent(callId)}`);
+    const wsUrl = publicUrlToWs(resolvePublicBase(), '/inbound/media-stream');
     reply.type('text/xml').send(buildStreamTwiml(wsUrl, callId));
   });
 

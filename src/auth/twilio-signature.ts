@@ -32,3 +32,39 @@ export function signTwilioRequest(authToken: string, url: string, params: Record
   for (const key of Object.keys(params).sort()) data += key + params[key];
   return createHmac('sha1', authToken).update(data, 'utf8').digest('base64');
 }
+
+/**
+ * URLs Twilio may have signed for the same webhook or Media Streams upgrade.
+ * HTTP hooks are signed with https://; WebSocket upgrades are often signed
+ * with the wss:// Stream URL. Twilio also documents retrying a trailing slash.
+ */
+export function twilioWebhookUrlCandidates(publicBaseUrl: string, reqUrl: string): string[] {
+  const base = publicBaseUrl.replace(/\/$/, '');
+  const path = reqUrl.startsWith('/') ? reqUrl : `/${reqUrl}`;
+  const httpsBase = base.replace(/^wss:/i, 'https:').replace(/^ws:/i, 'http:');
+  const wssBase = httpsBase.replace(/^https:/i, 'wss:').replace(/^http:/i, 'ws:');
+  const [pathname, query] = path.split('?');
+  const withSlash = pathname.endsWith('/') ? pathname : `${pathname}/`;
+  const paths = query != null ? [path, `${withSlash}?${query}`] : [path, withSlash];
+  const urls = new Set<string>();
+  for (const b of [httpsBase, wssBase]) {
+    for (const pth of paths) urls.add(`${b}${pth}`);
+  }
+  return [...urls];
+}
+
+export function twilioSignatureValidAny(opts: {
+  authToken: string;
+  urls: string[];
+  params?: Record<string, string | string[] | undefined>;
+  signature?: string | string[];
+}): boolean {
+  return opts.urls.some((url) =>
+    twilioSignatureValid({
+      authToken: opts.authToken,
+      url,
+      params: opts.params,
+      signature: opts.signature,
+    }),
+  );
+}

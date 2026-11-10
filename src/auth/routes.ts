@@ -4,7 +4,7 @@ import { mkdirSync, writeFileSync, existsSync } from 'node:fs';
 import { join } from 'node:path';
 import type { AuthRuntime } from './instance.js';
 import { authPage, loginBody, signupBody, signupPageTitle, settingsBody } from './pages.js';
-import { twilioSignatureValid } from './twilio-signature.js';
+import { twilioSignatureValidAny, twilioWebhookUrlCandidates } from './twilio-signature.js';
 import { isLoginPath, rateLimit, requestOrigin, originAllowed } from '../security/http.js';
 import { isLoopbackHost, signupStore } from './policy.js';
 import { rememberPrefix, touchKey, keyMeta } from './key-meta.js';
@@ -162,13 +162,16 @@ export function verifyTwilioOrReject(
   }
   const proto = String(req.headers['x-forwarded-proto'] ?? (opts.publicBaseUrl.startsWith('https') ? 'https' : 'http'));
   const host = String(req.headers['x-forwarded-host'] ?? req.headers.host ?? '');
-  const url = `${opts.publicBaseUrl || `${proto}://${host}`}${req.url}`;
+  const fallbackBase = `${proto}://${host}`;
+  const urls = twilioWebhookUrlCandidates(opts.publicBaseUrl || fallbackBase, req.url);
   const params =
     req.method === 'POST' && req.body && typeof req.body === 'object' && !Buffer.isBuffer(req.body)
       ? (req.body as Record<string, string>)
       : undefined;
   const header = req.headers['x-twilio-signature'];
-  if (twilioSignatureValid({ authToken: token, url, params, signature: header })) return true;
+  if (twilioSignatureValidAny({ authToken: token, urls, params, signature: header })) return true;
+  const path = (req.url.split('?')[0] ?? '') || '/';
+  console.warn(`[twilio] invalid signature method=${req.method} path=${path}`);
   void reply.code(401).send({ error: 'Invalid Twilio signature' });
   return false;
 }

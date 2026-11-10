@@ -61,6 +61,8 @@ describe('Twilio signed webhooks without dashboard auth', () => {
       const xml = await signed.text();
       expect(xml).toContain('<Stream');
       expect(xml).toContain('callId');
+      expect(xml).toContain('ws://127.0.0.1/media-stream');
+      expect(xml).not.toContain('/media-stream?');
 
       const inboundUrl = `${publicBaseUrl}/inbound/twiml`;
       const inboundParams = { CallSid: 'CA2' };
@@ -84,9 +86,11 @@ describe('Twilio signed webhooks without dashboard auth', () => {
     }
   }, 20_000);
 
-  it('buildStreamTwiml points at the given websocket', () => {
-    const xml = buildStreamTwiml('wss://example.test/inbound/media-stream?callId=ab', 'ab');
-    expect(xml).toContain('wss://example.test/inbound/media-stream?callId=ab');
+  it('buildStreamTwiml points at the given websocket and still carries callId as a Parameter', () => {
+    const xml = buildStreamTwiml('wss://example.test/inbound/media-stream', 'ab');
+    expect(xml).toContain('wss://example.test/inbound/media-stream"');
+    expect(xml).not.toContain('media-stream?');
+    expect(xml).toContain('<Parameter name="callId" value="ab"');
     expect(xml).toContain('<Connect>');
   });
 });

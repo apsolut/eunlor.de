@@ -39,6 +39,8 @@ If the agent logs `failed to fetch CRL` / `asn1: syntax error: sequence truncate
 
 On networks that block UDP 7844, start Cloudflare with `cloudflared tunnel --url http://127.0.0.1:8080 --protocol http2`.
 
+If Twilio logs **31920** (`Stream - WebSocket - Handshake Error`), the Media Stream upgrade did not return HTTP 101 and the call can complete in under a second with no transcript. Eunlor signs WebSocket handshakes against both the `https://` and `wss://` forms of the public URL (Twilio signs the `wss://` Stream URL). The Stream URL itself must not include a query string; pass `callId` as a `<Parameter>` instead.
+
 If Twilio returns **21216** (`Account not allowed to call`), the call never leaves the API and is not billed. For accounts created outside the US or Canada on or after 8 October 2025, an approved *Business* Primary Customer Profile in [Trust Hub](https://console.twilio.com/us1/account/trust-hub/customer-profiles) is required to place outbound +1 calls; an Individual profile is not enough. See [error 21216](https://www.twilio.com/docs/errors/21216) and [Requirements for calling US and Canada numbers](https://help.twilio.com/articles/42720101060379).
 
 
