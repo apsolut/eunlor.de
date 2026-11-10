@@ -3,7 +3,7 @@ FROM node:24-bookworm-slim AS deps
 WORKDIR /app
 RUN corepack enable && corepack prepare pnpm@9.15.0 --activate
 COPY package.json pnpm-lock.yaml* ./
-RUN pnpm install --frozen-lockfile=false
+RUN pnpm install --frozen-lockfile=false --ignore-scripts
 
 FROM deps AS build
 COPY tsconfig.json ./
@@ -21,7 +21,7 @@ RUN corepack enable && corepack prepare pnpm@9.15.0 --activate \
   && groupadd --system --gid 1001 eunlor \
   && useradd --system --uid 1001 --gid eunlor --home /app --shell /usr/sbin/nologin eunlor
 COPY package.json pnpm-lock.yaml* ./
-RUN pnpm install --prod --frozen-lockfile=false
+RUN pnpm install --prod --frozen-lockfile=false --ignore-scripts
 COPY --from=build /app/dist ./dist
 COPY docker/entrypoint.sh /entrypoint.sh
 COPY fixtures ./fixtures

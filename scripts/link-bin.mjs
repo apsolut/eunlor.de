@@ -4,6 +4,8 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const pkgRoot = dirname(dirname(fileURLToPath(import.meta.url)));
+const binSrc = join(pkgRoot, 'bin', 'eunlor.mjs');
+if (!existsSync(binSrc)) process.exit(0);
 const destDir = join(pkgRoot, 'node_modules', '.bin');
 const dest = join(destDir, 'eunlor');
 mkdirSync(destDir, { recursive: true });
