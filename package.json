@@ -11,7 +11,7 @@
     "eunlor": "./dist/cli/index.js"
   },
   "scripts": {
-    "build": "tsc -p tsconfig.json",
+    "build": "tsc -p tsconfig.json && mkdir -p dist/dashboard && cp src/dashboard/styles.css dist/dashboard/",
     "dev": "tsx src/cli/index.ts",
     "start": "node dist/cli/index.js",
     "test": "vitest run",
@@ -33,6 +33,7 @@
     "@types/js-yaml": "^4.0.9",
     "@types/node": "^22.10.5",
     "@types/ws": "^8.5.13",
+    "playwright-core": "1.49.1",
     "tsx": "^4.19.2",
     "typescript": "^5.7.3",
     "vitest": "^2.1.8"

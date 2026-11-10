@@ -6,6 +6,7 @@ import { buildStreamTwiml, publicUrlToWs } from './telephony/twilio.js';
 import { MediaStreamHandler } from './telephony/media-stream.js';
 import type { SttProvider, TranscriptEvent } from './stt/types.js';
 import type { TranscriptSink } from './transcript/sink.js';
+import { registerDashboard } from './dashboard/routes.js';
 
 export interface ServerOptions {
   host?: string;
@@ -15,6 +16,7 @@ export interface ServerOptions {
   sttProvider: SttProvider;
   /** Mid-call silence / dead-stream window (ms). Default 8000. */
   silenceMs?: number;
+  scenariosDir?: string;
 }
 
 export interface EunlorServer {
@@ -38,9 +40,11 @@ export async function startServer(opts: ServerOptions): Promise<EunlorServer> {
   const host = opts.host ?? process.env.HOST ?? '0.0.0.0';
   const port = opts.port ?? Number(process.env.PORT ?? 8080);
   const runsDir = opts.runsDir ?? join(process.cwd(), 'runs');
+  const scenariosDir = opts.scenariosDir ?? join(process.cwd(), 'scenarios');
 
   const app = Fastify({ logger: false });
   await app.register(websocket);
+  await registerDashboard(app, { runsDir, scenariosDir });
 
   const transcriptListeners = new Set<(ev: TranscriptEvent) => void>();
   const liveSockets = new Set<WebSocket>();
@@ -133,6 +137,7 @@ export async function startServer(opts: ServerOptions): Promise<EunlorServer> {
   const boundPort = typeof addr === 'object' && addr ? addr.port : port;
   const url = `http://${host === '0.0.0.0' ? '127.0.0.1' : host}:${boundPort}`;
   console.log(`[server] listening on ${url} (stt=${opts.sttProvider.name})`);
+  console.log(`[server] dashboard ${url}/dashboard`);
 
   return {
     url,
