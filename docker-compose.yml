@@ -16,3 +16,33 @@ services:
     volumes:
       - ./runs:/app/runs
     command: ["node", "dist/cli/index.js", "serve", "--mock"]
+
+  # Free local mode: `docker compose --profile local up --build`
+  # Run scripts/setup-local.sh first so ./models contains tiny.en, Kokoro ONNX, and llama3.2:1b.
+  ollama:
+    profiles: ["local"]
+    image: ollama/ollama:0.12.6
+    ports:
+      - "11434:11434"
+    volumes:
+      - ./models/ollama:/root/.ollama
+    environment:
+      OLLAMA_HOST: "0.0.0.0:11434"
+      OLLAMA_MAX_LOADED_MODELS: "1"
+      OLLAMA_NUM_PARALLEL: "1"
+
+  kokoro:
+    profiles: ["local"]
+    build:
+      context: .
+      dockerfile: docker/kokoro.Dockerfile
+    ports:
+      - "8880:8880"
+    volumes:
+      - ./models/kokoro:/models:ro
+    environment:
+      EUNLOR_KOKORO_ONNX: /models/kokoro-v1.0.int8.onnx
+      EUNLOR_KOKORO_VOICES: /models/voices-v1.0.bin
+
+  # Use the sidecars from the host CLI after scripts/setup-local.sh:
+  #   EUNLOR_KOKORO_URL=http://127.0.0.1:8880 EUNLOR_OLLAMA_URL=http://127.0.0.1:11434 pnpm exec tsx src/cli/index.ts call --local

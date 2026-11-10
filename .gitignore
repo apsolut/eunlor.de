@@ -8,3 +8,11 @@ runs/*
 coverage/
 *.wav
 !fixtures/**
+
+# Local-mode binaries and weights (see scripts/setup-local.sh)
+models/
+tools/whisper.cpp/
+tools/ollama/
+tools/ttsvenv/
+tools/bin/
+!docs/examples/**

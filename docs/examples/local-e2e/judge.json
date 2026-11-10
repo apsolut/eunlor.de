@@ -1,0 +1,6 @@
+{
+  "model": "llama3.2:1b",
+  "pass": true,
+  "reason": "correctly spelled English phrase.",
+  "raw": "{\"pass\": true, \"reason\": \"correctly spelled English phrase.\"}"
+}

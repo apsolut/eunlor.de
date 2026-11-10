@@ -7,10 +7,12 @@ export interface OllamaOptions {
 }
 
 export function ollamaBaseUrl(opts: OllamaOptions = {}): string {
-  return (opts.baseUrl ?? process.env.EUNLOR_OLLAMA_URL ?? process.env.OLLAMA_HOST ?? 'http://127.0.0.1:11434').replace(
+  const raw = (opts.baseUrl ?? process.env.EUNLOR_OLLAMA_URL ?? process.env.OLLAMA_HOST ?? 'http://127.0.0.1:11434').replace(
     /\/$/,
     '',
   );
+  // OLLAMA_HOST is typically host:port without a scheme.
+  return /^https?:\/\//i.test(raw) ? raw : `http://${raw}`;
 }
 
 export async function ollamaAvailable(opts: OllamaOptions = {}): Promise<boolean> {

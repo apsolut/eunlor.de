@@ -6,6 +6,7 @@ import { EventEmitter } from 'node:events';
 import { decodeMulaw, pcm16ToWav } from '../audio/mulaw.js';
 import { resamplePcm16 } from '../audio/resample.js';
 import { findExecutable } from '../local/detect.js';
+import { existingRepoPath } from '../local/paths.js';
 import type { SttProvider, SttStream, SttStreamOptions, TranscriptEvent } from './types.js';
 
 export interface WhisperCppOptions {
@@ -18,12 +19,19 @@ export function resolveWhisperCpp(opts: WhisperCppOptions = {}): { bin?: string;
     opts.bin,
     process.env.EUNLOR_WHISPER_BIN,
     process.env.WHISPER_CPP_BIN,
+    existingRepoPath('tools', 'bin', 'whisper-cli'),
+    existingRepoPath('tools', 'whisper.cpp', 'whisper-cli'),
     'whisper-cli',
     'whisper-cpp',
     'whisper.cpp',
   ]);
-  const model = opts.model ?? process.env.EUNLOR_WHISPER_MODEL ?? process.env.WHISPER_CPP_MODEL;
-  return { bin, model: model && existsSync(model) ? model : undefined };
+  const modelCandidate =
+    opts.model ??
+    process.env.EUNLOR_WHISPER_MODEL ??
+    process.env.WHISPER_CPP_MODEL ??
+    existingRepoPath('models', 'ggml-tiny.en.bin') ??
+    existingRepoPath('models', 'ggml-base.en.bin');
+  return { bin, model: modelCandidate && existsSync(modelCandidate) ? modelCandidate : undefined };
 }
 
 export function whisperCppAvailable(opts: WhisperCppOptions = {}): boolean {

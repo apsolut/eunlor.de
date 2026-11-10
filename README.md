@@ -15,6 +15,8 @@ pnpm install
 pnpm test
 pnpm build
 pnpm exec tsx src/cli/index.ts call --mock
+# after ./scripts/setup-local.sh:
+# pnpm exec tsx src/cli/index.ts call --local
 # or after build:
 eunlor call --mock
 # (or: node dist/cli/index.js call --mock)
@@ -27,6 +29,26 @@ Live transcript while the server is up:
 - SSE: `GET /transcripts`
 - WS: `/live`
 - Health: `GET /health`
+
+
+## Free local mode ($0, no API keys)
+
+Install small local tools once (whisper.cpp `tiny.en`, Kokoro ONNX int8, Ollama `llama3.2:1b`):
+
+```bash
+./scripts/setup-local.sh
+pnpm exec tsx src/cli/index.ts call --local
+```
+
+This runs a real loop: **Kokoro TTS** speaks a persona line, the mock telephony stream carries that audio, **whisper.cpp** transcribes it, and **Ollama** judges the transcript. Artifacts land in `runs/<callId>/` (`persona.wav`, `inbound.wav`, `transcript.txt`, `judge.json`) and are copied to `docs/examples/local-e2e/`.
+
+Optional Docker sidecars for Kokoro HTTP + Ollama (weights must already be in `./models` from the setup script):
+
+```bash
+docker compose --profile local up --build
+```
+
+The live adapter tests skip automatically when a binary or model is missing and never download weights themselves.
 
 ## Docker
 

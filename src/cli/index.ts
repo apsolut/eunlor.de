@@ -23,12 +23,29 @@ program
   .option('--port <port>', 'Server port', process.env.PORT ?? '8080')
   .option('--host <host>', 'Bind host', process.env.HOST ?? '0.0.0.0')
   .option('--duration <ms>', 'Mock stream duration cap in ms', '3000')
+  .option('--local', 'Free local mode: Kokoro TTS + whisper.cpp STT + Ollama judge', false)
   .action(async (to: string | undefined, opts: {
     mock: boolean;
     port: string;
     host: string;
     duration: string;
+    local?: boolean;
   }) => {
+    if (opts.local) {
+      const { runLocalE2e } = await import('../run/local-e2e.js');
+      const result = await runLocalE2e({
+        host: opts.host === '0.0.0.0' ? '127.0.0.1' : opts.host,
+        port: 0,
+      });
+      console.log(`[eunlor] local e2e callId=${result.callId}`);
+      console.log(`[eunlor] transcript: ${result.transcriptText}`);
+      if (result.judge) {
+        console.log(`[eunlor] judge pass=${result.judge.pass} ${result.judge.reason}`);
+      }
+      console.log(`[eunlor] artifacts: ${result.runDir}`);
+      console.log('[eunlor] also copied to docs/examples/local-e2e/');
+      return;
+    }
     const mock = Boolean(opts.mock) || process.env.EUNLOR_MOCK === '1';
     const port = Number(opts.port);
     const host = opts.host;

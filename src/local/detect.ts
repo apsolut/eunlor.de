@@ -35,7 +35,7 @@ export function isExecutable(path: string): boolean {
 }
 
 /** GET a URL and return true on 2xx. Never throws. Short timeout, no retries. */
-export async function httpOk(url: string, timeoutMs = 500): Promise<boolean> {
+export async function httpOk(url: string, timeoutMs = 1500): Promise<boolean> {
   const ac = new AbortController();
   const timer = setTimeout(() => ac.abort(), timeoutMs);
   try {

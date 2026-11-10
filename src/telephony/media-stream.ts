@@ -47,6 +47,7 @@ export interface CallSession {
   drop?: DropDetection;
   endedBy?: 'stop' | 'close';
   privateDropTimer?: ReturnType<typeof setInterval>;
+  finalizing?: Promise<void>;
 }
 
 export interface MediaStreamHandlerOptions {
@@ -254,6 +255,12 @@ export class MediaStreamHandler {
   private async onClose(ws: WebSocket): Promise<void> {
     const session = this.sessions.get(ws);
     if (!session) return;
+    // If stop already started finalize, just join it — don't reclassify as a hang-up.
+    if (session.endedBy === 'stop' || session.finalizing) {
+      await this.finalize(session);
+      this.sessions.delete(ws);
+      return;
+    }
     session.endedBy = 'close';
     if (!session.drop) {
       session.drop = {
@@ -267,6 +274,12 @@ export class MediaStreamHandler {
   }
 
   private async finalize(session: CallSession): Promise<void> {
+    if (session.finalizing) return session.finalizing;
+    session.finalizing = this.finalizeOnce(session);
+    return session.finalizing;
+  }
+
+  private async finalizeOnce(session: CallSession): Promise<void> {
     if (session.privateDropTimer) {
       clearInterval(session.privateDropTimer);
       session.privateDropTimer = undefined;

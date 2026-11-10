@@ -7,8 +7,10 @@ import { findExecutable } from '../src/local/detect.js';
 import { parseWhisperOutput, whisperCppAvailable, resolveWhisperCpp } from '../src/stt/whisper-cpp.js';
 import { moonshineAvailable } from '../src/stt/moonshine.js';
 import { kokoroAvailable } from '../src/tts/kokoro.js';
-import { ollamaAvailable, listOllamaModels, OllamaLlmProvider } from '../src/llm/ollama.js';
-import { encodeMulaw, generateSpeechLikeTone } from '../src/audio/mulaw.js';
+import { ollamaAvailable, listOllamaModels, OllamaLlmProvider, ollamaBaseUrl } from '../src/llm/ollama.js';
+import { encodeMulaw, generateSpeechLikeTone, wavToPcm16 } from '../src/audio/mulaw.js';
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { transcribeWhisperCpp } from '../src/stt/whisper-cpp.js';
 import { transcribeMoonshine } from '../src/stt/moonshine.js';
 import { KokoroTtsProvider } from '../src/tts/kokoro.js';
@@ -53,24 +55,50 @@ describe('whisper.cpp output parser', () => {
   });
 });
 
+describe('ollamaBaseUrl', () => {
+  it('accepts OLLAMA_HOST without a scheme', () => {
+    const prev = process.env.OLLAMA_HOST;
+    const prevUrl = process.env.EUNLOR_OLLAMA_URL;
+    delete process.env.EUNLOR_OLLAMA_URL;
+    process.env.OLLAMA_HOST = '127.0.0.1:11434';
+    try {
+      expect(ollamaBaseUrl()).toBe('http://127.0.0.1:11434');
+    } finally {
+      if (prev === undefined) delete process.env.OLLAMA_HOST;
+      else process.env.OLLAMA_HOST = prev;
+      if (prevUrl !== undefined) process.env.EUNLOR_OLLAMA_URL = prevUrl;
+    }
+  });
+});
+
 describe('optional local adapters (skip if missing, never download)', () => {
   it('reports whisper.cpp unavailable when no model is configured', () => {
     const prev = process.env.EUNLOR_WHISPER_MODEL;
     delete process.env.EUNLOR_WHISPER_MODEL;
     delete process.env.WHISPER_CPP_MODEL;
     try {
-      const resolved = resolveWhisperCpp();
-      if (!resolved.model) expect(whisperCppAvailable()).toBe(false);
+      expect(
+        whisperCppAvailable({ bin: '/tmp/eunlor-missing-whisper-cli', model: '/tmp/eunlor-missing-ggml.bin' }),
+      ).toBe(false);
     } finally {
       if (prev !== undefined) process.env.EUNLOR_WHISPER_MODEL = prev;
     }
   });
 
-  it.skipIf(!whisperCppAvailable())('transcribes a short tone with a local whisper.cpp model', async () => {
-    const mulaw = encodeMulaw(generateSpeechLikeTone(800, 8000));
-    const text = await transcribeWhisperCpp(mulaw, { encoding: 'mulaw', sampleRate: 8000 });
-    expect(typeof text).toBe('string');
-  });
+  it.skipIf(!whisperCppAvailable())(
+    'transcribes a spoken English fixture with a local whisper.cpp model',
+    async () => {
+      const wav = readFileSync(resolve('fixtures/hello-eunlor-16k.wav'));
+      const { pcm, sampleRate } = wavToPcm16(wav);
+      const text = await transcribeWhisperCpp(
+        Buffer.from(pcm.buffer, pcm.byteOffset, pcm.byteLength),
+        { encoding: 'linear16', sampleRate },
+      );
+      expect(text.toLowerCase()).toMatch(/hello/);
+      expect(text.toLowerCase()).toMatch(/help/);
+    },
+    60_000,
+  );
 
   it.skipIf(!moonshineAvailable())('transcribes a short tone with local Moonshine', async () => {
     const mulaw = encodeMulaw(generateSpeechLikeTone(800, 8000));
