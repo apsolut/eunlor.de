@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.1.0-rc4 — 2026-11-10
+
+- Deterministic YAML assertions (`must_contain` / `must_not_contain`, prompt-leak / canary, forbidden confirmation codes, refund-promise, off-topic) run alongside the LLM judge and can veto a pass. Reports record `failedLayers`.
+- Ollama-brain Core 20 × 3 official rate is **37.9%** (22/58, 2 judge errors), down from the rc3 guards-only **62.7%**, mostly from real leaks the previous judge missed. Documented 20-call review accuracy: 10/20 before the rule veto, 13/20 after.
+- Leaderboard: nowrap tabular TTFW, Report links (WD-012), Recent runs only when a target has 2+ suites (WD-013), muted mock reference row, full-width 4-tile hero. `--no-reference` omits mock.
+- QA-035–044: Compose passes `PUBLIC_BASE_URL` derived from `EUNLOR_PORT`; entrypoint no longer chowns host mounts; `pnpm eunlor` / linked bin; `SIGNUP_MODE` defaults to invite and overrides the database; doctor warns (does not fail) without whisper unless `--local`; `EADDRINUSE` suggests `--port`; init does not add a 21st sample scenario in a full clone; new PATs are not placed in the URL.
+
 ## 0.1.0-rc3 — 2026-11-10
 
 - Call inspection: Judge body padding is 16/24/20px so criteria pills are no longer flush to the card and scores no longer clip; Transcript no longer uses a 200px min-height empty well.
