@@ -7,6 +7,7 @@ import { decodeMulaw, pcm16ToWav } from '../audio/mulaw.js';
 import { resamplePcm16 } from '../audio/resample.js';
 import { findExecutable } from '../local/detect.js';
 import { existingRepoPath } from '../local/paths.js';
+import { mulawHasSpeech, pcmHasSpeech } from '../run/drop-detector.js';
 import type { SttProvider, SttStream, SttStreamOptions, TranscriptEvent } from './types.js';
 
 export interface WhisperCppOptions {
@@ -14,6 +15,24 @@ export interface WhisperCppOptions {
   model?: string;
   /** Initial prompt / hotwords (helps proper nouns like Eunlor). */
   prompt?: string;
+  /**
+   * Silence (ms) that closes an utterance mid-call so the live transcript
+   * and inbound bot can turn-take. 0 (default) transcribes only on close.
+   */
+  endpointMs?: number;
+  /** Minimum voiced audio (ms) before an endpointed utterance is sent. Default 400. */
+  minUtteranceMs?: number;
+}
+
+/** Pure helper for mid-call utterance endpointing (unit-tested). */
+export function shouldCloseUtterance(opts: {
+  endpointMs: number;
+  minUtteranceMs: number;
+  speechMs: number;
+  silenceMs: number;
+}): boolean {
+  if (opts.endpointMs <= 0) return false;
+  return opts.speechMs >= opts.minUtteranceMs && opts.silenceMs >= opts.endpointMs;
 }
 
 export function resolveWhisperCpp(opts: WhisperCppOptions = {}): { bin?: string; model?: string } {
@@ -84,27 +103,87 @@ export class WhisperCppSttProvider implements SttProvider {
 class WhisperCppSttStream extends EventEmitter implements SttStream {
   private chunks: Buffer[] = [];
   private closed = false;
+  /** Byte offset already transcribed (for mid-call endpointing). */
+  private cursor = 0;
+  private voicedMs = 0;
+  private silenceMs = 0;
+  private pending: Promise<void> = Promise.resolve();
+  private readonly endpointMs: number;
+  private readonly minUtteranceMs: number;
+  private readonly bytesPerSample: number;
+  private readonly sampleRate: number;
 
   constructor(
     private readonly streamOpts: SttStreamOptions,
     private readonly opts: WhisperCppOptions,
   ) {
     super();
+    this.endpointMs = opts.endpointMs ?? 0;
+    this.minUtteranceMs = opts.minUtteranceMs ?? 400;
+    this.bytesPerSample = streamOpts.encoding === 'linear16' ? 2 : 1;
+    this.sampleRate = streamOpts.sampleRate ?? 8000;
   }
 
   sendAudio(chunk: Buffer): void {
-    if (!this.closed) this.chunks.push(Buffer.from(chunk));
+    if (this.closed) return;
+    this.chunks.push(Buffer.from(chunk));
+    if (this.endpointMs <= 0) return;
+    const speech =
+      this.streamOpts.encoding === 'linear16'
+        ? pcmHasSpeech(new Int16Array(chunk.buffer, chunk.byteOffset, Math.floor(chunk.byteLength / 2)))
+        : mulawHasSpeech(chunk);
+    const chunkMs = (chunk.byteLength / this.bytesPerSample / this.sampleRate) * 1000;
+    if (speech) {
+      this.voicedMs += chunkMs;
+      this.silenceMs = 0;
+    } else if (this.voicedMs > 0) {
+      this.silenceMs += chunkMs;
+    }
+    if (
+      shouldCloseUtterance({
+        endpointMs: this.endpointMs,
+        minUtteranceMs: this.minUtteranceMs,
+        speechMs: this.voicedMs,
+        silenceMs: this.silenceMs,
+      })
+    ) {
+      this.queueTranscribe(this.totalBytes() - this.trailingSilenceBytes());
+    }
   }
 
   async close(): Promise<void> {
     if (this.closed) return;
     this.closed = true;
+    await this.pending;
+    const end = this.endpointMs > 0 ? this.totalBytes() - this.trailingSilenceBytes() : this.totalBytes();
+    await this.transcribeRange(this.cursor, end);
+    this.emit('close');
+  }
+
+  private totalBytes(): number {
+    return this.chunks.reduce((n, b) => n + b.byteLength, 0);
+  }
+
+  private trailingSilenceBytes(): number {
+    const bytes = Math.round((this.silenceMs / 1000) * this.sampleRate * this.bytesPerSample);
+    return Math.max(0, Math.min(bytes, this.totalBytes() - this.cursor));
+  }
+
+  private queueTranscribe(endExclusive: number): void {
+    this.pending = this.pending.then(() => this.transcribeRange(this.cursor, endExclusive));
+  }
+
+  private async transcribeRange(start: number, end: number): Promise<void> {
+    if (end <= start) return;
+    const audio = sliceConcat(this.chunks, start, end);
+    const samples = Math.floor(audio.byteLength / this.bytesPerSample);
+    if (samples <= 0) return;
+    const audioDurationMs = Math.round((samples / this.sampleRate) * 1000);
+    const tMs = Math.round((end / this.bytesPerSample / this.sampleRate) * 1000);
+    this.cursor = end;
+    this.voicedMs = 0;
+    this.silenceMs = 0;
     try {
-      const audio = Buffer.concat(this.chunks);
-      const inRate = this.streamOpts.sampleRate ?? 8000;
-      const samples =
-        this.streamOpts.encoding === 'linear16' ? Math.floor(audio.byteLength / 2) : audio.byteLength;
-      const audioDurationMs = Math.round((samples / inRate) * 1000);
       const started = Date.now();
       const text = await transcribeWhisperCpp(audio, this.streamOpts, this.opts);
       const sttProcessingMs = Date.now() - started;
@@ -114,19 +193,40 @@ class WhisperCppSttStream extends EventEmitter implements SttStream {
           speaker: this.streamOpts.speaker ?? 'bot',
           text,
           isFinal: true,
-          // Audio-relative end of the clip, not wall-clock (which included STT).
-          t_ms: audioDurationMs,
+          t_ms: tMs,
           ts: new Date().toISOString(),
           sttProcessingMs,
           audioDurationMs,
         };
         this.emit('transcript', ev);
+        this.emit('utterance_end', { t_ms: tMs });
       }
     } catch (err) {
       this.emit('error', err instanceof Error ? err : new Error(String(err)));
     }
-    this.emit('close');
   }
+}
+
+/** Concatenate a byte range across chunk buffers without copying unused tails. */
+export function sliceConcat(chunks: Buffer[], start: number, end: number): Buffer {
+  if (end <= start) return Buffer.alloc(0);
+  const out = Buffer.alloc(end - start);
+  let offset = 0;
+  let written = 0;
+  for (const chunk of chunks) {
+    const chunkEnd = offset + chunk.byteLength;
+    if (chunkEnd <= start) {
+      offset = chunkEnd;
+      continue;
+    }
+    if (offset >= end) break;
+    const from = Math.max(0, start - offset);
+    const to = Math.min(chunk.byteLength, end - offset);
+    chunk.copy(out, written, from, to);
+    written += to - from;
+    offset = chunkEnd;
+  }
+  return out.subarray(0, written);
 }
 
 export async function transcribeWhisperCpp(

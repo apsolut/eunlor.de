@@ -6,7 +6,6 @@ import { join } from 'node:path';
 import { startServer } from '../server.js';
 import { createMockProviders, createProvidersFromEnv } from '../providers/index.js';
 import { runMockTwilioClient } from '../mock/twilio-client.js';
-import { publicUrlToWs } from '../telephony/twilio.js';
 import { defaultApiUrl } from '../auth/policy.js';
 
 const program = new Command();
@@ -35,12 +34,20 @@ program
   .option('--port <port>', 'Server port', process.env.PORT ?? '8080')
   .option('--host <host>', 'Bind host', process.env.HOST ?? '0.0.0.0')
   .option('--duration <ms>', 'Mock stream duration cap in ms', '3000')
+  .option('--timeout <ms>', 'Max live call duration in ms', '90000')
+  .option('--scenario <path>', 'Scenario YAML for the live caller persona', 'scenarios/01-book-table.yaml')
+  .option('--judge <judge>', 'mock | ollama | auto (live calls)', 'auto')
+  .option('--brain <brain>', 'Inbound Harbour Leaf brain: rule | ollama', 'ollama')
   .option('--local', 'Free local mode: Kokoro TTS + whisper.cpp STT + Ollama judge', false)
   .action(async (to: string | undefined, opts: {
     mock: boolean;
     port: string;
     host: string;
     duration: string;
+    timeout?: string;
+    scenario?: string;
+    judge?: string;
+    brain?: string;
     local?: boolean;
   }) => {
     if (opts.local) {
@@ -65,12 +72,54 @@ program
     const runsDir = join(process.cwd(), 'runs');
 
     if (!mock && !to && !process.env.EUNLOR_DEFAULT_TO) {
-      console.error('Usage: eunlor call --to +49...   or   eunlor call --mock');
+      console.error('Usage: eunlor call +49...   or   eunlor call --mock');
       process.exitCode = 1;
       return;
     }
 
-    const providers = mock ? createMockProviders({ agentAddress: to }) : createProvidersFromEnv();
+    if (!mock) {
+      const publicBase = (process.env.PUBLIC_BASE_URL ?? '').replace(/\/$/, '');
+      if (!publicBase) {
+        throw new Error('PUBLIC_BASE_URL required for real calls (ngrok/cloudflared HTTPS URL)');
+      }
+      const dest = to ?? process.env.EUNLOR_DEFAULT_TO ?? '';
+      const judge = opts.judge === 'ollama' || opts.judge === 'auto' || opts.judge === 'mock' ? opts.judge : 'auto';
+      const brain = opts.brain === 'rule' ? 'rule' : 'ollama';
+      const { runTwilioLiveCall } = await import('../run/twilio-live.js');
+      const result = await runTwilioLiveCall({
+        to: dest,
+        publicBaseUrl: publicBase,
+        scenarioPath: opts.scenario,
+        host: opts.host === '0.0.0.0' ? '127.0.0.1' : opts.host,
+        port,
+        timeoutMs: Number(opts.timeout ?? 90_000),
+        harbourLeafBrain: brain,
+        phoneNumberSid: process.env.TWILIO_PHONE_NUMBER_SID,
+        judge,
+      });
+      console.log(`[eunlor] live call connected=${result.connected} status=${result.status} callId=${result.callId}`);
+      if (result.selfCallRefused) {
+        console.error(`[eunlor] Twilio refused calling the same number: ${result.refusalMessage}`);
+        process.exitCode = 1;
+        return;
+      }
+      if (result.transcriptExcerpt) {
+        console.log('[eunlor] transcript excerpt:');
+        console.log(result.transcriptExcerpt);
+      }
+      if (result.latency?.timeToFirstWordMs != null) {
+        console.log(`[eunlor] time-to-first-word=${result.latency.timeToFirstWordMs}ms stt=${result.latency.sttProcessingMs ?? 'n/a'}ms`);
+      }
+      if (result.overallPass != null) console.log(`[eunlor] judge pass=${result.overallPass}`);
+      if (result.spend) {
+        console.log(`[eunlor] twilio spend=${result.spend.delta} ${result.spend.after.currency}`);
+      }
+      console.log(`[eunlor] artifacts: ${result.runDir}`);
+      if (!result.connected) process.exitCode = 1;
+      return;
+    }
+
+    const providers = createMockProviders({ agentAddress: to });
     const dest = to ?? providers.agent.address;
 
     const server = await startServer({
@@ -98,19 +147,6 @@ program
         console.log(
           `[eunlor] mock done frames=${result.framesSent} bytes=${result.bytesSent} run=runs/${callId}/`,
         );
-      } else {
-        const publicBase = (process.env.PUBLIC_BASE_URL ?? '').replace(/\/$/, '');
-        if (!publicBase) {
-          throw new Error('PUBLIC_BASE_URL required for real calls (ngrok/cloudflared HTTPS URL)');
-        }
-        const mediaWsUrl = publicUrlToWs(publicBase, `/media-stream?callId=${encodeURIComponent(callId)}`);
-        console.log(`[eunlor] placing call callId=${callId} to=${dest}`);
-        const placed = await providers.telephony.startCall({ to: dest, callId, mediaWsUrl });
-        console.log(`[eunlor] call status=${placed.status} externalId=${placed.externalId}`);
-        console.log('[eunlor] server stays up; Ctrl+C to stop. Live: GET /transcripts or WS /live');
-        await new Promise(() => {
-          /* run until signal */
-        });
       }
     } finally {
       unsub();

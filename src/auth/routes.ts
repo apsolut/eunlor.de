@@ -91,6 +91,8 @@ function isPublicPath(url: string): boolean {
     path === '/twiml' ||
     path === '/twilio/status' ||
     path === '/media-stream' ||
+    path === '/inbound/twiml' ||
+    path === '/inbound/media-stream' ||
     path === '/favicon.ico'
   );
 }
@@ -101,7 +103,48 @@ function formatShortDate(value: string | Date): string {
 
 export function twilioPath(url: string): boolean {
   const path = url.split('?')[0] ?? '';
-  return path === '/twiml' || path === '/twilio/status' || path === '/media-stream';
+  return (
+    path === '/twiml' ||
+    path === '/twilio/status' ||
+    path === '/media-stream' ||
+    path === '/inbound/twiml' ||
+    path === '/inbound/media-stream'
+  );
+}
+
+export function isTwilioMediaPath(url: string): boolean {
+  const path = url.split('?')[0] ?? '';
+  return path === '/media-stream' || path === '/inbound/media-stream';
+}
+
+/**
+ * Verify Twilio signatures after the body is parsed for POSTs, and on the
+ * upgrade request for Media Streams WebSockets.
+ * Safe to register even when dashboard auth is off.
+ */
+export function registerTwilioVerification(
+  app: FastifyInstance,
+  opts: { publicBaseUrl: string | (() => string); bindHost: string },
+): void {
+  const base = (): string =>
+    (typeof opts.publicBaseUrl === 'function' ? opts.publicBaseUrl() : opts.publicBaseUrl).replace(/\/$/, '');
+
+  const check = (req: FastifyRequest, reply: FastifyReply): boolean =>
+    verifyTwilioOrReject(req, reply, { publicBaseUrl: base(), bindHost: opts.bindHost });
+
+  // WebSocket upgrades and GETs sign the URL only — body is not available.
+  app.addHook('onRequest', async (req, reply) => {
+    if (!twilioPath(req.url)) return;
+    if (req.method === 'POST' && !isTwilioMediaPath(req.url)) return;
+    if (!check(req, reply)) return reply;
+  });
+
+  // POST /twiml and /twilio/status include form params in the signature.
+  app.addHook('preHandler', async (req, reply) => {
+    if (!twilioPath(req.url)) return;
+    if (req.method !== 'POST' || isTwilioMediaPath(req.url)) return;
+    if (!check(req, reply)) return reply;
+  });
 }
 
 export function verifyTwilioOrReject(
@@ -166,10 +209,6 @@ export async function registerAuth(app: FastifyInstance, runtime: AuthRuntime, o
           return reply.code(403).send({ error: 'Cross-origin request blocked' });
         }
       }
-    }
-    if (twilioPath(req.url)) {
-      if (!verifyTwilioOrReject(req, reply, opts)) return reply; // already sent
-      return;
     }
     if (isPublicPath(req.url)) return;
     const user = await resolveUser(runtime, req);

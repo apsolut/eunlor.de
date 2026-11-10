@@ -18,6 +18,12 @@ const ISOLATED = [
   'EUNLOR_API_TOKEN',
   'PORT',
   'HOST',
+  'TWILIO_ACCOUNT_SID',
+  'TWILIO_AUTH_TOKEN',
+  'TWILIO_FROM_NUMBER',
+  'TWILIO_PHONE_NUMBER_SID',
+  'DEEPGRAM_API_KEY',
+  'EUNLOR_DEFAULT_TO',
 ] as const;
 
 const original: Record<string, string | undefined> = {};

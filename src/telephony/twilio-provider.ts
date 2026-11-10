@@ -3,6 +3,7 @@ import {
   loadTwilioConfig,
   startOutboundCall,
   publicUrlToWs,
+  hangupCall,
   type TwilioConfig,
 } from './twilio.js';
 
@@ -30,6 +31,10 @@ export class TwilioTelephonyProvider implements TelephonyProvider {
       externalId: result.sid,
       status: result.status,
     };
+  }
+
+  async hangup(externalId: string): Promise<void> {
+    await hangupCall(this.config, externalId);
   }
 }
 

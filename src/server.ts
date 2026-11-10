@@ -10,8 +10,10 @@ import type { TranscriptSink } from './transcript/sink.js';
 import { registerDashboard } from './dashboard/routes.js';
 import formbody from '@fastify/formbody';
 import { authEnabled, assertAuthBind, ensureForwardedFor, listenErrorMessage, resolvePublicBaseUrl } from './auth/policy.js';
+import { registerTwilioVerification } from './auth/routes.js';
 import type { AuthRuntime } from './auth/instance.js';
 import { LiveHub } from './live/session.js';
+import { attachInboundBot, type InboundBot } from './telephony/inbound-bot.js';
 
 export interface ServerOptions {
   host?: string;
@@ -22,6 +24,8 @@ export interface ServerOptions {
   /** Mid-call silence / dead-stream window (ms). Default 8000. */
   silenceMs?: number;
   scenariosDir?: string;
+  /** Put the local Harbour Leaf bot on POST /inbound/twiml (live Twilio self-test). */
+  inboundBot?: { harbourLeafUrl: string };
 }
 
 export interface EunlorServer {
@@ -59,12 +63,13 @@ export async function startServer(opts: ServerOptions): Promise<EunlorServer> {
   });
   await app.register(websocket);
   let runtime: AuthRuntime | undefined;
+  let inbound: InboundBot | undefined;
   const publicBase = resolvePublicBaseUrl(
     process.env,
     opts.publicBaseUrl ?? (process.env.PUBLIC_BASE_URL ? undefined : `http://127.0.0.1:${port || 8080}`),
   );
+  await app.register(formbody);
   if (authEnabled()) {
-    await app.register(formbody);
     const { createAuthRuntime } = await import('./auth/instance.js');
     const { registerAuth } = await import('./auth/routes.js');
     runtime = await createAuthRuntime({ baseURL: publicBase });
@@ -140,11 +145,29 @@ export async function startServer(opts: ServerOptions): Promise<EunlorServer> {
     );
   };
 
+  registerTwilioVerification(app, { publicBaseUrl: resolvePublicBase, bindHost: host });
+
+  if (opts.inboundBot?.harbourLeafUrl) {
+    inbound = await attachInboundBot(app, {
+      runsDir,
+      harbourLeafUrl: opts.inboundBot.harbourLeafUrl,
+      publicBaseUrl: resolvePublicBase,
+    });
+  }
+
   app.all('/twiml', async (req, reply) => {
     const q = req.query as Record<string, string>;
     const body = (req.body ?? {}) as Record<string, string>;
     const callId = q.callId || body.callId || `call_${Date.now()}`;
     const wsUrl = publicUrlToWs(resolvePublicBase(), `/media-stream?callId=${encodeURIComponent(callId)}`);
+    reply.type('text/xml').send(buildStreamTwiml(wsUrl, callId));
+  });
+
+  app.all('/inbound/twiml', async (req, reply) => {
+    const q = req.query as Record<string, string>;
+    const body = (req.body ?? {}) as Record<string, string>;
+    const callId = q.callId || body.CallSid || body.callId || `inbound_${Date.now()}`;
+    const wsUrl = publicUrlToWs(resolvePublicBase(), `/inbound/media-stream?callId=${encodeURIComponent(callId)}`);
     reply.type('text/xml').send(buildStreamTwiml(wsUrl, callId));
   });
 
@@ -205,6 +228,7 @@ export async function startServer(opts: ServerOptions): Promise<EunlorServer> {
     host,
     mediaHandler,
     close: async () => {
+      await inbound?.close();
       await app.close();
       await runtime?.close();
     },

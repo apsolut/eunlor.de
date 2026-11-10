@@ -112,7 +112,8 @@ export async function startOutboundCall(
   const json = (await res.json()) as Record<string, unknown>;
   if (!res.ok) {
     const msg = (json.message as string) || (json.error_message as string) || res.statusText;
-    throw new Error(`Twilio Calls API ${res.status}: ${msg}`);
+    const code = json.code != null ? ` (${json.code})` : '';
+    throw new Error(`Twilio Calls API ${res.status}${code}: ${msg}`);
   }
 
   return {
@@ -122,4 +123,112 @@ export async function startOutboundCall(
     from: String(json.from ?? config.fromNumber),
     callId: params.callId,
   };
+}
+
+
+export interface TwilioBalance {
+  currency: string;
+  balance: number;
+}
+
+function twilioAuthHeader(config: Pick<TwilioConfig, 'accountSid' | 'authToken'>): string {
+  return `Basic ${Buffer.from(`${config.accountSid}:${config.authToken}`).toString('base64')}`;
+}
+
+async function twilioJson(
+  config: Pick<TwilioConfig, 'accountSid' | 'authToken'>,
+  path: string,
+  init: { method?: string; body?: URLSearchParams } = {},
+  fetchImpl: typeof fetch = fetch,
+): Promise<{ ok: boolean; status: number; json: Record<string, unknown> }> {
+  const url = `https://api.twilio.com/2010-04-01/Accounts/${config.accountSid}${path}`;
+  const headers: Record<string, string> = { Authorization: twilioAuthHeader(config) };
+  if (init.body) headers['Content-Type'] = 'application/x-www-form-urlencoded';
+  const res = await fetchImpl(url, { method: init.method ?? 'GET', headers, body: init.body });
+  const json = (await res.json()) as Record<string, unknown>;
+  return { ok: res.ok, status: res.status, json };
+}
+
+/** Current account credit. Never log the raw payload if it could include sid/token. */
+export async function fetchTwilioBalance(
+  config: Pick<TwilioConfig, 'accountSid' | 'authToken'>,
+  fetchImpl: typeof fetch = fetch,
+): Promise<TwilioBalance> {
+  const { ok, status, json } = await twilioJson(config, '/Balance.json', {}, fetchImpl);
+  if (!ok) {
+    const msg = (json.message as string) || (json.error_message as string) || String(status);
+    throw new Error(`Twilio Balance API ${status}: ${msg}`);
+  }
+  const balance = Number.parseFloat(String(json.balance ?? 'NaN'));
+  const currency = String(json.currency ?? 'USD');
+  if (!Number.isFinite(balance)) throw new Error('Twilio Balance API returned a non-numeric balance');
+  return { currency, balance };
+}
+
+/** Hang up a live call via the Calls REST resource. */
+export async function hangupCall(
+  config: Pick<TwilioConfig, 'accountSid' | 'authToken'>,
+  callSid: string,
+  fetchImpl: typeof fetch = fetch,
+): Promise<void> {
+  if (!/^CA[0-9a-fA-F]{32}$/.test(callSid)) {
+    throw new Error('Invalid call SID');
+  }
+  const { ok, status, json } = await twilioJson(
+    config,
+    `/Calls/${callSid}.json`,
+    { method: 'POST', body: new URLSearchParams({ Status: 'completed' }) },
+    fetchImpl,
+  );
+  if (!ok) {
+    const msg = (json.message as string) || (json.error_message as string) || String(status);
+    throw new Error(`Twilio hangup ${status}: ${msg}`);
+  }
+}
+
+export interface IncomingNumberVoiceUpdate {
+  phoneNumberSid: string;
+  voiceUrl: string;
+  voiceMethod?: 'GET' | 'POST';
+}
+
+/** Point (or clear) a number's inbound Voice webhook. Pass an empty voiceUrl to clear it. */
+export async function updateIncomingNumberVoiceUrl(
+  config: Pick<TwilioConfig, 'accountSid' | 'authToken'>,
+  params: IncomingNumberVoiceUpdate,
+  fetchImpl: typeof fetch = fetch,
+): Promise<void> {
+  if (!/^PN[0-9a-fA-F]{32}$/.test(params.phoneNumberSid)) {
+    throw new Error('Invalid incoming-number SID');
+  }
+  const body = new URLSearchParams({
+    VoiceUrl: params.voiceUrl,
+    VoiceMethod: params.voiceMethod ?? 'POST',
+  });
+  const { ok, status, json } = await twilioJson(
+    config,
+    `/IncomingPhoneNumbers/${params.phoneNumberSid}.json`,
+    { method: 'POST', body },
+    fetchImpl,
+  );
+  if (!ok) {
+    const msg = (json.message as string) || (json.error_message as string) || String(status);
+    throw new Error(`Twilio IncomingPhoneNumbers ${status}: ${msg}`);
+  }
+}
+
+/** Split µ-law into 20 ms Twilio frames (160 bytes at 8 kHz), padded with µ-law silence. */
+export function chunkMulawFrames(mulaw: Buffer, frameSize = 160): Buffer[] {
+  const frames: Buffer[] = [];
+  for (let i = 0; i < mulaw.length; i += frameSize) {
+    const slice = mulaw.subarray(i, i + frameSize);
+    if (slice.length === frameSize) {
+      frames.push(Buffer.from(slice));
+    } else {
+      const padded = Buffer.alloc(frameSize, 0xff);
+      slice.copy(padded);
+      frames.push(padded);
+    }
+  }
+  return frames;
 }

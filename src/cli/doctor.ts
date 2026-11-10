@@ -93,14 +93,33 @@ export async function runDoctor(): Promise<{ ok: boolean; rows: DoctorRow[] }> {
         },
   );
 
-  for (const key of ['TWILIO_AUTH_TOKEN', 'TWILIO_ACCOUNT_SID', 'DEEPGRAM_API_KEY'] as const) {
+  for (const key of ['TWILIO_AUTH_TOKEN', 'TWILIO_ACCOUNT_SID', 'TWILIO_FROM_NUMBER', 'DEEPGRAM_API_KEY'] as const) {
     const val = process.env[key]?.trim();
+    const liveNeeded = key === 'TWILIO_FROM_NUMBER' && Boolean(process.env.TWILIO_ACCOUNT_SID?.trim());
     rows.push({
       name: key,
       ok: true,
-      detail: val ? 'set' : 'unset (ok for mock / local mode)',
+      optional: liveNeeded ? true : undefined,
+      detail: val
+        ? 'set'
+        : liveNeeded
+          ? 'unset (required for live Twilio calls)'
+          : 'unset (ok for mock / local mode)',
     });
   }
+
+  const publicBase = process.env.PUBLIC_BASE_URL?.trim();
+  const twilioSidSet = Boolean(process.env.TWILIO_ACCOUNT_SID?.trim());
+  rows.push({
+    name: 'PUBLIC_BASE_URL',
+    ok: true,
+    optional: twilioSidSet ? true : undefined,
+    detail: publicBase
+      ? 'set'
+      : twilioSidSet
+        ? 'unset (required for live Twilio Media Streams; use a cloudflared or ngrok HTTPS URL)'
+        : 'unset (ok for mock / local mode)',
+  });
 
   const scenarios = existingRepoPath('scenarios', '01-book-table.yaml');
   rows.push(

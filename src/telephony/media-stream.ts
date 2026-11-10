@@ -1,7 +1,8 @@
 import type { WebSocket } from 'ws';
 import { MulawRecorder } from '../audio/recorder.js';
 import { LatencyTracker } from '../metrics/latency.js';
-import type { SttProvider, SttStream, TranscriptEvent } from '../stt/types.js';
+import type { Speaker, SttProvider, SttStream, TranscriptEvent } from '../stt/types.js';
+import { chunkMulawFrames } from './twilio.js';
 import { TranscriptSink } from '../transcript/sink.js';
 import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -57,6 +58,9 @@ export interface MediaStreamHandlerOptions {
   resolveCallId?: (msg: TwilioMediaMessage, queryCallId?: string) => string;
   onSessionStart?: (session: CallSession) => void;
   onSessionEnd?: (session: CallSession) => void;
+  onTranscript?: (ev: TranscriptEvent, session: CallSession) => void;
+  /** Label applied to the inbound (callee or caller) STT stream. Default bot. */
+  speaker?: Speaker;
   /** Mid-call silence / dead-stream window. Default 8s. */
   silenceMs?: number;
 }
@@ -113,6 +117,13 @@ export class MediaStreamHandler {
       return;
     }
     this.emitMedia(ws, session.streamSid, mulaw);
+  }
+
+  /** Send a complete utterance as 20 ms µ-law frames. */
+  sendMulawFrames(ws: WebSocket, mulaw: Buffer, frameSize = 160): void {
+    for (const frame of chunkMulawFrames(mulaw, frameSize)) {
+      this.sendMulawToCall(ws, frame);
+    }
   }
 
   flushOutbound(session: CallSession): void {
@@ -183,11 +194,13 @@ export class MediaStreamHandler {
       callStartMs,
       sampleRate: msg.start?.mediaFormat?.sampleRate ?? 8000,
       encoding: 'mulaw',
-      speaker: 'bot',
+      speaker: this.opts.speaker ?? 'bot',
     });
 
+    let sessionRef: CallSession | undefined;
     stt.on('transcript', (ev: TranscriptEvent) => {
       sink.push(ev);
+      if (sessionRef) this.opts.onTranscript?.(ev, sessionRef);
       if (ev.sttProcessingMs !== undefined) latency.noteSttProcessing(ev.sttProcessingMs);
       if (ev.speaker === 'bot' || ev.speaker === 'unknown') {
         const sample = latency.markBotTranscript(ev.t_ms);
@@ -243,6 +256,7 @@ export class MediaStreamHandler {
       const hit = session.dropDetector.poll(tMs);
       if (hit) session.drop = hit;
     }, 50);
+    sessionRef = session;
     this.sessions.set(ws, session);
     console.log(
       `[media-stream] start callId=${callId} streamSid=${session.streamSid} callSid=${session.callSid}`,
@@ -257,6 +271,8 @@ export class MediaStreamHandler {
   private onMedia(ws: WebSocket, msg: TwilioMediaMessage): void {
     const session = this.sessions.get(ws);
     if (!session || !msg.media?.payload) return;
+    // Bidirectional streams also echo the audio we send; only inbound is the other party.
+    if (msg.media.track === 'outbound') return;
     session.recorder.appendMulaw(msg.media.payload);
     const bytes = Buffer.from(msg.media.payload, 'base64');
     session.stt.sendAudio(bytes);

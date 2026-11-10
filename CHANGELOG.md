@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.1.2 — 2026-11-10
+
+- Live Twilio path: `eunlor call +E164` places a real outbound call, injects the scenario persona with Kokoro, transcribes with whisper.cpp mid-call, and writes a judge scorecard. `PUBLIC_BASE_URL` must be an HTTPS tunnel (cloudflared or ngrok).
+- Inbound Harbour Leaf phone bot on `POST /inbound/twiml` / `WS /inbound/media-stream` so a single Twilio number can be the target of a self-test call.
+- `createSttProvider({ mock: false })` uses whisper.cpp (or Moonshine) instead of the Deepgram stub when no Deepgram key is set.
+- Twilio signature checks run even when dashboard auth is off, and POST signatures are verified after the form body is parsed. Doctor reports `TWILIO_FROM_NUMBER` and `PUBLIC_BASE_URL`.
+
 ## 0.1.1 — 2026-11-10
 
 - Leaderboard 390 stacked rows are a strict 2-column grid: label left, value right-aligned, pass-rate count inline next to the rate (WD-014). Long values wrap right-aligned. The Ollama target is labelled `Harbour Leaf (llama3.2:1b brain)` and the pack `Core 20` (WD-015).

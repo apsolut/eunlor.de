@@ -14,6 +14,17 @@
 
 Hosted telephony (Twilio Media Streams) needs a funded account — trial accounts block `<Stream>` — plus `PUBLIC_BASE_URL` and the Twilio env vars documented in `.env.example`.
 
+To put the local Harbour Leaf bot on your Twilio number and call it from Eunlor (a self-test with one number):
+
+1. Start a tunnel: `cloudflared tunnel --url http://127.0.0.1:8080` and export `PUBLIC_BASE_URL` to the HTTPS URL it prints. Do not commit that URL.
+2. Export `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN`, `TWILIO_FROM_NUMBER`, and optionally `TWILIO_PHONE_NUMBER_SID` (so Eunlor can point the number at `/inbound/twiml` for the call and clear it afterwards).
+3. `pnpm eunlor doctor && pnpm eunlor call "$TWILIO_FROM_NUMBER" --scenario scenarios/01-book-table.yaml --timeout 90000`
+
+The inbound bot greets, transcribes the caller with whisper.cpp, asks Harbour Leaf (Ollama or the rule brain), and speaks the reply with Kokoro. The evaluator records the callee audio, the live dashboard at `/dashboard/live`, and a scorecard under `runs/`.
+
+If Twilio returns **21216** (`Account not allowed to call`), the call never leaves the API and is not billed. For accounts created outside the US or Canada on or after 8 October 2025, an approved *Business* Primary Customer Profile in [Trust Hub](https://console.twilio.com/us1/account/trust-hub/customer-profiles) is required to place outbound +1 calls; an Individual profile is not enough. See [error 21216](https://www.twilio.com/docs/errors/21216) and [Requirements for calling US and Canada numbers](https://help.twilio.com/articles/42720101060379).
+
+
 ## Pipecat (real framework, local)
 
 Eunlor's `PipecatAdapter` speaks a JSON WebSocket dialect (`type: text | transcription | audio | start`). Point it at a live [pipecat-ai](https://github.com/pipecat-ai/pipecat) bot — not the in-process Harbour Leaf mock:
