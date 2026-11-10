@@ -117,19 +117,29 @@ export function signupBody(opts: {
       form.addEventListener('submit', async (e) => {
         e.preventDefault();
         const data = new FormData(form);
+        const payload = {
+          name: data.get('name'),
+          email: data.get('email'),
+          password: data.get('password'),
+          invite: data.get('invite'),
+        };
         const res = await fetch('/api/eunlor/signup', {
           method: 'POST',
           headers: { 'content-type': 'application/json' },
           credentials: 'include',
-          body: JSON.stringify({
-            name: data.get('name'),
-            email: data.get('email'),
-            password: data.get('password'),
-            invite: data.get('invite'),
-          }),
+          body: JSON.stringify(payload),
         });
         const body = await res.json().catch(() => ({}));
-        if (res.ok) { location.href = '/dashboard'; return; }
+        if (res.ok) {
+          await fetch('/api/auth/sign-in/email', {
+            method: 'POST',
+            headers: { 'content-type': 'application/json' },
+            credentials: 'include',
+            body: JSON.stringify({ email: payload.email, password: payload.password, rememberMe: true }),
+          });
+          location.href = '/dashboard';
+          return;
+        }
         location.href = '/signup?invite=' + encodeURIComponent(data.get('invite') || '') + '&error=' + encodeURIComponent(body.error || 'Sign up failed');
       });
     </script>`;
@@ -162,6 +172,8 @@ export function settingsBody(opts: {
     )
     .join('');
   return `
+    <p class="kicker">Account</p>
+    <h1>Settings</h1>
     <p class="lede">Signed in as ${esc(opts.email)} · ${esc(opts.role)}</p>
     ${opts.error ? `<p class="auth-error" role="alert">${esc(opts.error)}</p>` : ''}
     ${opts.newToken ? `<div class="panel auth-secret"><p class="kicker">New token</p><p>Copy this now. You will not see it again.</p><p class="mono secret">${esc(opts.newToken)}</p></div>` : ''}

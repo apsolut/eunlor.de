@@ -2,6 +2,7 @@ import Fastify from 'fastify';
 import websocket from '@fastify/websocket';
 import type { WebSocket } from 'ws';
 import { join } from 'node:path';
+import { createServer } from 'node:net';
 import { buildStreamTwiml, publicUrlToWs } from './telephony/twilio.js';
 import { MediaStreamHandler } from './telephony/media-stream.js';
 import type { SttProvider, TranscriptEvent } from './stt/types.js';
@@ -41,7 +42,8 @@ export interface EunlorServer {
  */
 export async function startServer(opts: ServerOptions): Promise<EunlorServer> {
   const host = opts.host ?? process.env.HOST ?? '0.0.0.0';
-  const port = opts.port ?? Number(process.env.PORT ?? 8080);
+  let port = opts.port ?? Number(process.env.PORT ?? 8080);
+  if (port === 0) port = await reservePort(host === '0.0.0.0' ? '127.0.0.1' : host);
   const runsDir = opts.runsDir ?? join(process.cwd(), 'runs');
   const scenariosDir = opts.scenariosDir ?? join(process.cwd(), 'scenarios');
 
@@ -167,4 +169,17 @@ export async function startServer(opts: ServerOptions): Promise<EunlorServer> {
       return () => transcriptListeners.delete(cb);
     },
   };
+}
+
+
+function reservePort(host: string): Promise<number> {
+  return new Promise((resolve, reject) => {
+    const srv = createServer();
+    srv.listen(0, host, () => {
+      const addr = srv.address();
+      const p = typeof addr === 'object' && addr ? addr.port : 0;
+      srv.close((err) => (err ? reject(err) : resolve(p)));
+    });
+    srv.on('error', reject);
+  });
 }

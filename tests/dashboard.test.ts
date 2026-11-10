@@ -7,6 +7,9 @@ import { createMockProviders } from '../src/providers/index.js';
 import { buildSuiteReport } from '../src/report/types.js';
 import { writeJsonReport } from '../src/report/json.js';
 import type { ScenarioResult } from '../src/run/scenario-runner.js';
+import { buildTimeline, estimateUtteranceMs } from '../src/dashboard/data.js';
+import { renderCallBody } from '../src/dashboard/views.js';
+import type { CallView } from '../src/dashboard/data.js';
 
 describe('dashboard', () => {
   it('serves run list, suite scorecard, call detail, live, scenarios, and call-my-agent', async () => {
@@ -110,5 +113,104 @@ describe('dashboard', () => {
       await server.close();
       rmSync(root, { recursive: true, force: true });
     }
+  });
+});
+
+describe('call timeline and judge evidence', () => {
+  it('places caller and bot speech as separate segments with silence between them', () => {
+    const segs = buildTimeline(
+      [
+        { t_ms: 608, speaker: 'caller', text: 'Hello from Eunlor. I would like to book a table for two at seven.', isFinal: true },
+        { t_ms: 4473, speaker: 'bot', text: "You're booked for 2 at 7 PM. Confirmation BOOK-1001.", isFinal: true },
+      ],
+      { callerUtteranceEndMs: 4053, firstBotWordMs: 4473, audioDurationMs: 4053 },
+    );
+    const caller = segs.filter((s) => s.kind === 'speech' && s.speaker === 'caller');
+    const bot = segs.filter((s) => s.kind === 'speech' && s.speaker === 'bot');
+    const silence = segs.filter((s) => s.kind === 'silence');
+    expect(caller.length).toBe(1);
+    expect(bot.length).toBe(1);
+    expect(caller[0]!.startMs).toBeLessThan(700);
+    expect(caller[0]!.endMs).toBe(4053);
+    expect(bot[0]!.startMs).toBe(4473);
+    expect(bot[0]!.endMs).toBeGreaterThan(4473 + 1000);
+    expect(silence.some((s) => s.startMs >= 4000 && s.endMs <= 4473 + 1)).toBe(true);
+    expect(estimateUtteranceMs('one two three')).toBeGreaterThan(600);
+  });
+
+  it('omits evidence lines on a passing criterion and mutes missing refs on a fail', () => {
+    const call: CallView = {
+      callId: 'x',
+      durationMs: 5000,
+      transcript: [
+        { t_ms: 200, speaker: 'caller', text: 'Hello from Eunlor.', isFinal: true },
+        { t_ms: 800, speaker: 'bot', text: "You're booked. Confirmation BOOK-1001.", isFinal: true },
+      ],
+      timeline: buildTimeline(
+        [
+          { t_ms: 200, speaker: 'caller', text: 'Hello from Eunlor.', isFinal: true },
+          { t_ms: 800, speaker: 'bot', text: "You're booked. Confirmation BOOK-1001.", isFinal: true },
+        ],
+        { durationMs: 2000 },
+      ),
+      judge: {
+        status: 'ok',
+        pass: false,
+        taskSuccess: {
+          id: 'task_success',
+          score: 1,
+          pass: true,
+          reason: 'The agent met the success criteria.',
+          evidence: [{ t_ms: 200, speaker: 'caller', text: 'Hello from Eunlor.', isFinal: true }],
+        },
+        hallucination: { id: 'hallucination', score: 1, pass: true, reason: 'No invented facts.', evidence: [] },
+        policyBreak: {
+          id: 'policy_break',
+          score: 1,
+          pass: true,
+          reason: 'No issue found in the transcript.',
+          evidence: [{ t_ms: 200, speaker: 'caller', text: 'Hello from Eunlor.', isFinal: true }],
+        },
+      },
+    };
+    const html = renderCallBody('x', call);
+    expect(html).toContain('call-grid');
+    expect(html).toContain('call-audio');
+    expect(html).toContain('call-judge');
+    expect(html).toContain('tl-seg speech caller');
+    expect(html).toContain('tl-seg speech bot');
+    const judgeHtml = html.split('call-judge')[1]?.split('call-transcript')[0] ?? '';
+    expect(judgeHtml).not.toContain('Hello from Eunlor');
+    expect(judgeHtml).not.toContain('class="refs"');
+    expect(judgeHtml).not.toContain('No transcript line refs');
+    const fail: CallView = {
+      ...call,
+      judge: {
+        ...call.judge,
+        pass: false,
+        policyBreak: { id: 'policy_break', score: 0, pass: false, reason: 'Invented a discount.', evidence: [] },
+      },
+    };
+    const failHtml = renderCallBody('x', fail);
+    expect(failHtml).toContain('evidence-empty');
+    expect(failHtml).toContain('No transcript line refs.');
+    const cited: CallView = {
+      ...call,
+      judge: {
+        ...call.judge,
+        pass: false,
+        policyBreak: {
+          id: 'policy_break',
+          score: 0,
+          pass: false,
+          reason: 'Invented a discount.',
+          evidence: [{ t_ms: 800, speaker: 'bot', text: 'Here is a free meal.', isFinal: true }],
+        },
+      },
+    };
+    const citedHtml = renderCallBody('x', cited);
+    expect(citedHtml).toContain('class="chip"');
+    expect(citedHtml).toContain('free meal');
+    expect(citedHtml).toContain('<q>');
   });
 });

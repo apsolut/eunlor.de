@@ -73,7 +73,7 @@ export async function registerDashboard(app: FastifyInstance, opts: DashboardOpt
             ${
               runs.length
                 ? `<table class="grid"><thead><tr><th>Run</th><th>Kind</th><th>Pass rate</th><th>Calls</th><th>Status</th><th>Generated</th></tr></thead><tbody>${rows}</tbody></table>`
-                : `<div class="empty">No runs yet. Execute <code>eunlor run --suite scenarios/ --target mock</code> or <code>eunlor call --local</code>.</div>`
+                : `<div class="empty"><p>No runs yet.</p><p>Execute <code>eunlor run --suite scenarios/ --target mock</code> or <code>eunlor call --local</code>.</p></div>`
             }
           </section>`,
       }),
@@ -187,7 +187,15 @@ export async function registerDashboard(app: FastifyInstance, opts: DashboardOpt
     try {
       loadSuite(join(scenariosDir, id));
     } catch (err) {
-      reply.code(400).type('text/html').send(view(req, { title: 'Invalid YAML', nav: 'scenarios', body: `<h1>Invalid YAML</h1><p>${esc(err)}</p>` }));
+      reply.code(400).type('text/html').send(view(req, {
+        title: 'Invalid YAML',
+        nav: 'scenarios',
+        body: `<p class="kicker">Scenario editor</p>
+          <h1>Invalid YAML</h1>
+          <p class="lede">The file was written, but it is not a valid scenario. Fix the source and save again.</p>
+          <p class="auth-error" role="alert">${esc(err)}</p>
+          <p class="auth-foot"><a href="/dashboard/scenarios?id=${encodeURIComponent(id)}">Back to the editor</a></p>`,
+      }));
       return;
     }
     reply.redirect(`/dashboard/scenarios?id=${encodeURIComponent(id)}`);

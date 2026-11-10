@@ -88,7 +88,7 @@ export async function createAuthRuntime(opts: CreateAuthOptions = {}): Promise<A
   const authOptions = {
     secret,
     baseURL,
-    trustedOrigins: Array.from(new Set([origin, 'http://127.0.0.1:8080', 'http://localhost:8080'])),
+    trustedOrigins: Array.from(new Set([origin, new URL(baseURL).origin, 'http://127.0.0.1:8080', 'http://localhost:8080'])),
     database,
     emailAndPassword: { enabled: true },
     socialProviders: githubId && githubSecret ? { github: { clientId: githubId, clientSecret: githubSecret } } : undefined,

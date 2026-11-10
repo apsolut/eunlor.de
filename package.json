@@ -18,7 +18,8 @@
     "test:watch": "vitest",
     "call": "tsx src/cli/index.ts call",
     "typecheck": "tsc -p tsconfig.json --noEmit",
-    "suite": "tsx src/cli/index.ts run --suite scenarios/ --target mock --judge mock"
+    "suite": "tsx src/cli/index.ts run --suite scenarios/ --target mock --judge mock",
+    "test:e2e": "vitest run --config vitest.e2e.config.ts"
   },
   "dependencies": {
     "@better-auth/api-key": "^1.7.19",

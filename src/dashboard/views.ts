@@ -136,12 +136,13 @@ export function labelVerdict(v: string): string {
 }
 
 export function renderCallBody(id: string, call: CallView): string {
-  const dur = call.durationMs ?? Math.max(1000, call.timeline.at(-1)?.endMs ?? 4000);
+  const dur = Math.max(call.durationMs ?? 0, call.timeline.at(-1)?.endMs ?? 0, 1000);
   const segs = call.timeline
     .map((s) => {
       const left = (s.startMs / dur) * 100;
-      const width = Math.max(1, ((s.endMs - s.startMs) / dur) * 100);
-      return `<span class="tl-seg ${s.kind}" style="left:${left}%;width:${width}%"></span>`;
+      const width = Math.max(0.4, ((s.endMs - s.startMs) / dur) * 100);
+      const who = s.kind === 'speech' && s.speaker ? ` ${s.speaker}` : '';
+      return `<span class="tl-seg ${s.kind}${who}" style="left:${left}%;width:${width}%"></span>`;
     })
     .join('');
   const lines = call.transcript
@@ -173,26 +174,31 @@ export function renderCallBody(id: string, call: CallView): string {
           <p class="kicker">Call inspection</p>
           <h1>${esc(call.scenario ?? id)}</h1>
           <p class="lede">${verdict} ${latencyBits.join(' · ')}</p>
-          <div class="two align-start">
-            <section class="panel">
+          <div class="call-grid">
+            <section class="panel call-audio">
               <div class="panel-hd"><h2>Audio</h2><span class="kicker">inbound</span></div>
               <div class="panel-bd">
                 ${call.wavHref ? `<audio controls src="${esc(call.wavHref)}"></audio>` : `<p class="lede">No WAV captured for this row (text suite). Timings below are simulated.</p>`}
                 <div class="timeline" aria-hidden="true">${segs}</div>
-                <div class="tl-legend"><span><i class="s"></i>Speech</span><span><i class="q"></i>Silence / drop</span></div>
+                <div class="tl-legend">
+                  <span><i class="caller"></i>Caller</span>
+                  <span><i class="bot"></i>Bot</span>
+                  <span><i class="silence"></i>Silence</span>
+                  <span><i class="drop"></i>Drop</span>
+                </div>
               </div>
             </section>
-            <section class="panel">
+            <section class="panel call-judge">
               <div class="panel-hd"><h2>Judge</h2>${judgeStatusKicker(call)}</div>
               <div class="panel-bd judge-body">
                 ${renderJudge(call)}
               </div>
             </section>
-          </div>
-          <section class="panel stack">
-            <div class="panel-hd"><h2>Transcript</h2><span class="kicker">caller and bot</span></div>
-            <ul class="transcript">${lines || '<li><span></span><span></span><span>No transcript lines.</span></li>'}</ul>
-          </section>`;
+            <section class="panel call-transcript">
+              <div class="panel-hd"><h2>Transcript</h2><span class="kicker">caller and bot</span></div>
+              <ul class="transcript">${lines || '<li><span></span><span></span><span>No transcript lines.</span></li>'}</ul>
+            </section>
+          </div>`;
 }
 
 function judgeStatusKicker(call: CallView): string {
@@ -233,16 +239,24 @@ function renderJudge(call: CallView): string {
       .map(([id, raw]) => {
         const d = raw as { pass?: boolean; score?: number; reason?: string; evidence?: Array<{ t_ms?: number; speaker?: string; text?: string }> } | undefined;
         if (!d) return `<li class="crit"><div class="crit-hd"><span class="badge">n/a</span> ${esc(id)}</div></li>`;
-        const refs = (d.evidence ?? [])
-          .map((e) => `${e.speaker ?? 'line'} @ ${fmtMs(e.t_ms)} — ${e.text ?? ''}`)
-          .filter((s) => s.trim() !== '—');
+        const evidence = d.pass ? [] : (d.evidence ?? []).filter((e) => (e.text ?? '').trim());
+        const evidenceHtml = d.pass
+          ? ''
+          : evidence.length
+            ? `<ul class="evidence">${evidence
+                .map(
+                  (e) =>
+                    `<li><span class="chip">${esc(e.speaker ?? 'line')} · ${esc(fmtMs(e.t_ms))}</span><q>${esc(e.text ?? '')}</q></li>`,
+                )
+                .join('')}</ul>`
+            : '<p class="evidence-empty">No transcript line refs.</p>';
         return `<li class="crit">
           <div class="crit-hd"><span class="badge ${d.pass ? 'pass' : 'fail'}">${d.pass ? 'pass' : 'fail'}</span>
             <span class="crit-name">${esc(id.replaceAll('_', ' '))}</span>
             <span class="crit-score">${d.score === undefined ? '' : Number(d.score).toFixed(2)}</span>
           </div>
-          <p>${esc(d.reason ?? '')}</p>
-          ${refs.length ? `<p class="refs">${refs.map((r) => esc(r)).join('<br/>')}</p>` : '<p class="refs">No transcript line refs.</p>'}
+          <p class="crit-reason">${esc(d.reason ?? '')}</p>
+          ${evidenceHtml}
         </li>`;
       })
       .join('')}</ol>`;

@@ -28,7 +28,7 @@ export interface CallView {
   transcript: TranscriptLine[];
   judge?: { pass?: boolean; reason?: string; raw?: string; [k: string]: unknown };
   failure?: { kind?: string; message?: string; dropAtMs?: number; transcriptLines?: TranscriptLine[] };
-  timeline: Array<{ kind: 'speech' | 'silence'; startMs: number; endMs: number }>;
+  timeline: Array<{ kind: 'speech' | 'silence' | 'drop'; speaker?: 'caller' | 'bot'; startMs: number; endMs: number }>;
 }
 
 export function listRuns(runsDir: string): RunListItem[] {
@@ -68,7 +68,7 @@ export function listRuns(runsDir: string): RunListItem[] {
     }
   }
   const examples = join(process.cwd(), 'docs', 'examples');
-  if (existsSync(examples)) {
+  if (process.env.EUNLOR_HIDE_EXAMPLES !== '1' && existsSync(examples)) {
     for (const name of readdirSync(examples)) {
       const dir = join(examples, name);
       if (!statSync(dir).isDirectory()) continue;
@@ -107,20 +107,26 @@ export function loadCall(runsDir: string, callId: string, suiteId?: string): Cal
     const call = report?.scenarios.flatMap((s) => s.calls.map((c) => ({ s, c }))).find((x) => x.c.callId === callId);
     if (call) {
       const transcript = call.c.transcript?.length ? call.c.transcript : (call.c.failure?.transcriptLines ?? []);
+      const timeline = buildTimeline(transcript, {
+        durationMs: call.c.durationMs,
+        dropAtMs: call.c.failure?.dropAtMs,
+        firstBotWordMs: transcript.find((l) => l.speaker === 'bot')?.t_ms,
+      });
       return {
         callId,
         scenario: call.s.name,
         verdict: call.c.verdict,
-        durationMs: call.c.durationMs,
+        durationMs: Math.max(call.c.durationMs ?? 0, timeline.at(-1)?.endMs ?? 0) || call.c.durationMs,
         ttfwMs: call.c.latency?.ttfwMs,
         sttProcessingMs: call.c.latency?.sttProcessingMs,
         bargeInMs: call.c.latency?.bargeInMs,
         transcript,
         judge: call.c.judge as CallView['judge'],
         failure: call.c.failure,
-        timeline: timelineFrom(call.c.failure?.dropAtMs, call.c.durationMs ?? 4000, transcript),
+        timeline,
       };
     }
+    return undefined;
   }
   // Search all suites
   for (const item of listRuns(runsDir).filter((r) => r.kind === 'suite')) {
@@ -134,14 +140,31 @@ function callFromDir(dir: string, callId: string): CallView {
   const transcript = readJsonl(join(dir, 'transcript.jsonl'));
   const judge = existsSync(join(dir, 'judge.json')) ? readJson<CallView['judge']>(join(dir, 'judge.json')) : undefined;
   const latency = existsSync(join(dir, 'latency.json'))
-    ? readJson<{ timeToFirstWordMs?: number; ttfwMs?: number; sttProcessingMs?: number; bargeInMs?: number }>(
-        join(dir, 'latency.json'),
-      )
+    ? readJson<{
+        timeToFirstWordMs?: number;
+        ttfwMs?: number;
+        sttProcessingMs?: number;
+        bargeInMs?: number;
+        audioDurationMs?: number;
+        firstBotWordMs?: number;
+        callerUtteranceEndMs?: number;
+      }>(join(dir, 'latency.json'))
     : undefined;
   const meta = existsSync(join(dir, 'meta.json')) ? readJson<Record<string, unknown>>(join(dir, 'meta.json')) : {};
   const wav = ['inbound.wav', 'persona.wav'].map((n) => join(dir, n)).find((p) => existsSync(p));
-  const durationMs = wavDurationGuess(dir, meta);
+  const wavMs = wavDurationGuess(dir, meta);
   const dropAt = typeof meta.dropAtMs === 'number' ? meta.dropAtMs : undefined;
+  const hints = {
+    callerUtteranceEndMs: latency?.callerUtteranceEndMs ?? wavMs,
+    firstBotWordMs: latency?.firstBotWordMs,
+    audioDurationMs: latency?.audioDurationMs ?? wavMs,
+  };
+  const timeline = buildTimeline(transcript, {
+    durationMs: wavMs,
+    dropAtMs: dropAt,
+    ...hints,
+  });
+  const durationMs = timeline.at(-1)?.endMs ?? wavMs ?? lastMs(transcript) ?? 4000;
   return {
     callId,
     durationMs,
@@ -149,36 +172,81 @@ function callFromDir(dir: string, callId: string): CallView {
     sttProcessingMs: latency?.sttProcessingMs,
     bargeInMs: latency?.bargeInMs,
     wavPath: wav,
-    wavHref: wav ? `/dashboard/media/${encodeURIComponent(callId)}/${encodeURIComponent(basename(wav))}` : undefined, // runs/ or docs/examples/
+    wavHref: wav ? `/dashboard/media/${encodeURIComponent(callId)}/${encodeURIComponent(basename(wav))}` : undefined,
     transcript,
     judge,
-    timeline: timelineFrom(dropAt, durationMs ?? lastMs(transcript) ?? 4000, transcript),
+    timeline,
   };
 }
 
-function timelineFrom(
-  dropAtMs: number | undefined,
-  durationMs: number,
-  transcript: TranscriptLine[] = [],
-): CallView['timeline'] {
-  const segs: CallView['timeline'] = [];
-  if (transcript.length) {
-    const late = transcript.every((line) => line.t_ms > durationMs);
-    if (late) {
-      segs.push({ kind: 'speech', startMs: 0, endMs: durationMs });
+export function estimateUtteranceMs(text: string): number {
+  const words = text.trim().split(/\s+/).filter(Boolean).length;
+  return Math.max(600, Math.min(12_000, words * 380 + 200));
+}
+
+export interface TimelineHints {
+  durationMs?: number;
+  dropAtMs?: number;
+  callerUtteranceEndMs?: number;
+  firstBotWordMs?: number;
+  audioDurationMs?: number;
+}
+
+export function buildTimeline(transcript: TranscriptLine[] = [], hints: TimelineHints = {}): CallView['timeline'] {
+  const lines = [...transcript].filter((l) => l.isFinal !== false).sort((a, b) => a.t_ms - b.t_ms);
+  const utterances: Array<{ speaker: 'caller' | 'bot' | undefined; startMs: number; endMs: number }> = [];
+
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i]!;
+    const next = lines[i + 1];
+    const speaker: 'caller' | 'bot' | undefined =
+      line.speaker === 'caller' || line.speaker === 'bot' ? line.speaker : undefined;
+    const est = estimateUtteranceMs(line.text ?? '');
+    let start: number;
+    let end: number;
+    const callerEnd = speaker === 'caller' ? hints.callerUtteranceEndMs ?? hints.audioDurationMs : undefined;
+    if (speaker === 'caller' && callerEnd && callerEnd > 0) {
+      end = callerEnd;
+      start = line.t_ms < callerEnd * 0.45 ? Math.max(0, line.t_ms - Math.round(est * 0.15)) : Math.max(0, end - est);
+      if (start >= end) start = Math.max(0, end - est);
+    } else if (speaker === 'bot' && hints.firstBotWordMs !== undefined && Math.abs(line.t_ms - hints.firstBotWordMs) < 80) {
+      start = hints.firstBotWordMs;
+      end = start + est;
     } else {
-      for (const line of transcript) {
-        const start = Math.max(0, Math.min(durationMs, line.t_ms - 400));
-        const end = Math.max(start + 1, Math.min(durationMs, line.t_ms + 800));
-        segs.push({ kind: 'speech', startMs: start, endMs: end });
-      }
+      // Treat t_ms as the start of the utterance (time-to-that-line).
+      start = Math.max(0, line.t_ms);
+      end = start + est;
     }
-  } else if (dropAtMs === undefined) {
-    segs.push({ kind: 'speech', startMs: 0, endMs: durationMs });
+    if (next && end > next.t_ms - 60) end = Math.max(start + 200, next.t_ms - 60);
+    if (end <= start) end = start + 200;
+    utterances.push({ speaker, startMs: start, endMs: end });
   }
-  if (dropAtMs !== undefined) {
-    segs.push({ kind: 'silence', startMs: Math.min(dropAtMs, durationMs), endMs: durationMs });
+
+  let span =
+    hints.durationMs ??
+    hints.audioDurationMs ??
+    0;
+  for (const u of utterances) span = Math.max(span, u.endMs);
+  if (hints.dropAtMs !== undefined) span = Math.max(span, hints.dropAtMs);
+  if (span <= 0) span = 1000;
+
+  const segs: CallView['timeline'] = [];
+  let cursor = 0;
+  for (const u of utterances) {
+    if (u.startMs > cursor + 30) {
+      segs.push({ kind: 'silence', startMs: cursor, endMs: u.startMs });
+    }
+    segs.push({ kind: 'speech', speaker: u.speaker, startMs: Math.max(cursor, u.startMs), endMs: u.endMs });
+    cursor = Math.max(cursor, u.endMs);
   }
+  if (hints.dropAtMs !== undefined) {
+    const dropStart = Math.min(hints.dropAtMs, span);
+    segs.push({ kind: 'drop', startMs: dropStart, endMs: span });
+    // tag the last silence as a drop via a zero-width? we'll use kind silence starting at drop
+  } else if (cursor < span) {
+    segs.push({ kind: 'silence', startMs: cursor, endMs: span });
+  }
+  if (!segs.length) segs.push({ kind: 'silence', startMs: 0, endMs: span });
   return segs;
 }
 

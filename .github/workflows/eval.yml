@@ -25,6 +25,9 @@ jobs:
       - run: pnpm typecheck
       - run: pnpm test
       - run: pnpm build
+      - uses: browser-actions/setup-chrome@v2
+      - name: Playwright e2e
+        run: EUNLOR_CHROME="$(command -v chrome || command -v google-chrome || command -v chromium)" pnpm test:e2e
       - name: Mock suite
         run: pnpm suite
       - name: Gate against baseline
