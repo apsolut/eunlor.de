@@ -150,7 +150,7 @@ function parseJudge(raw: string): { pass: boolean; reason: string; raw: string }
   if (!match) return { pass: false, reason: 'judge did not return JSON', raw };
   try {
     const json = JSON.parse(match[0]) as { pass?: boolean; reason?: string };
-    return { pass: Boolean(json.pass), reason: String(json.reason ?? ''), raw };
+    return { pass: Boolean(json.pass), reason: String(json.reason || (json.pass ? 'Transcript is recognizable English.' : 'Judge rejected the transcript.')), raw };
   } catch {
     return { pass: false, reason: 'judge JSON did not parse', raw };
   }

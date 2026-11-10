@@ -12,6 +12,8 @@ import type { SttProvider, SttStream, SttStreamOptions, TranscriptEvent } from '
 export interface WhisperCppOptions {
   bin?: string;
   model?: string;
+  /** Initial prompt / hotwords (helps proper nouns like Eunlor). */
+  prompt?: string;
 }
 
 export function resolveWhisperCpp(opts: WhisperCppOptions = {}): { bin?: string; model?: string } {
@@ -29,8 +31,8 @@ export function resolveWhisperCpp(opts: WhisperCppOptions = {}): { bin?: string;
     opts.model ??
     process.env.EUNLOR_WHISPER_MODEL ??
     process.env.WHISPER_CPP_MODEL ??
-    existingRepoPath('models', 'ggml-tiny.en.bin') ??
-    existingRepoPath('models', 'ggml-base.en.bin');
+    existingRepoPath('models', 'ggml-base.en.bin') ??
+    existingRepoPath('models', 'ggml-tiny.en.bin');
   return { bin, model: modelCandidate && existsSync(modelCandidate) ? modelCandidate : undefined };
 }
 
@@ -137,6 +139,10 @@ export async function transcribeWhisperCpp(
   const outPrefix = join(dir, 'out');
   writeFileSync(wavPath, pcm16ToWav(pcm16k, 16_000));
   try {
+    const prompt =
+      opts.prompt ??
+      process.env.EUNLOR_WHISPER_PROMPT ??
+      'Eunlor.';
     await runCommand(resolved.bin, [
       '-m',
       resolved.model,
@@ -147,6 +153,8 @@ export async function transcribeWhisperCpp(
       '-of',
       outPrefix,
       '--no-prints',
+      '--prompt',
+      prompt,
     ]);
     const jsonPath = `${outPrefix}.json`;
     const txtPath = `${outPrefix}.txt`;

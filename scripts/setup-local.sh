@@ -22,6 +22,12 @@ if [[ ! -f "$MODELS/ggml-tiny.en.bin" ]]; then
   curl -fL --retry 3 -o "$MODELS/ggml-tiny.en.bin" \
     "https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-tiny.en.bin?download=true"
 fi
+# Prefer base.en when present (~142MB); improves proper nouns such as "Eunlor".
+if [[ ! -f "$MODELS/ggml-base.en.bin" ]]; then
+  echo "==> ggml-base.en (optional, better proper nouns)"
+  curl -fL --retry 3 -o "$MODELS/ggml-base.en.bin" \
+    "https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-base.en.bin?download=true"
+fi
 
 echo "==> Kokoro ONNX (int8) + voices + venv"
 if [[ ! -x "$TOOLS/ttsvenv/bin/python" ]]; then
@@ -67,7 +73,12 @@ Local mode is ready.
 
   export PATH="$TOOLS/whisper.cpp:$TOOLS/ollama/bin:\$PATH"
   export EUNLOR_WHISPER_BIN="$TOOLS/whisper.cpp/whisper-cli"
-  export EUNLOR_WHISPER_MODEL="$MODELS/ggml-tiny.en.bin"
+  if [[ -f "$MODELS/ggml-base.en.bin" ]]; then
+    export EUNLOR_WHISPER_MODEL="$MODELS/ggml-base.en.bin"
+  else
+    export EUNLOR_WHISPER_MODEL="$MODELS/ggml-tiny.en.bin"
+  fi
+  export EUNLOR_WHISPER_PROMPT="Eunlor."
   export EUNLOR_KOKORO_PYTHON="$TOOLS/ttsvenv/bin/python"
   export EUNLOR_KOKORO_ONNX="$MODELS/kokoro/kokoro-v1.0.int8.onnx"
   export EUNLOR_KOKORO_VOICES="$MODELS/kokoro/voices-v1.0.bin"
