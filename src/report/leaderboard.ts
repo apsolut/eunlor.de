@@ -22,11 +22,21 @@ export interface LeaderboardTarget {
   target: string;
   runs: LeaderboardRun[];
   latest: LeaderboardRun;
+  /** Mock / in-process rows, excluded from "top pass rate" unless shown as reference. */
+  reference?: boolean;
 }
 
 export interface Leaderboard {
   generatedAt: string;
   targets: LeaderboardTarget[];
+}
+
+export interface BuildLeaderboardOptions {
+  includeReference?: boolean;
+}
+
+export function isReferenceTarget(name: string): boolean {
+  return /^(mock)\b/i.test(name.trim());
 }
 
 function percentile(values: number[], p: number): number | null {
@@ -108,18 +118,25 @@ export function collectReports(roots: string[]): LeaderboardRun[] {
   return runs.sort((a, b) => b.generatedAt.localeCompare(a.generatedAt));
 }
 
-export function buildLeaderboard(runs: LeaderboardRun[], generatedAt = new Date().toISOString()): Leaderboard {
+export function buildLeaderboard(
+  runs: LeaderboardRun[],
+  generatedAt = new Date().toISOString(),
+  opts: BuildLeaderboardOptions = {},
+): Leaderboard {
+  const includeReference = opts.includeReference !== false;
   const byTarget = new Map<string, LeaderboardRun[]>();
   for (const run of runs) {
     const list = byTarget.get(run.target) ?? [];
     list.push(run);
     byTarget.set(run.target, list);
   }
-  const targets: LeaderboardTarget[] = [...byTarget.entries()].map(([target, list]) => {
+  let targets: LeaderboardTarget[] = [...byTarget.entries()].map(([target, list]) => {
     const sorted = [...list].sort((a, b) => b.generatedAt.localeCompare(a.generatedAt));
-    return { target, runs: sorted, latest: sorted[0]! };
+    return { target, runs: sorted, latest: sorted[0]!, reference: isReferenceTarget(target) };
   });
+  if (!includeReference) targets = targets.filter((t) => !t.reference);
   targets.sort((a, b) => {
+    if (Boolean(a.reference) !== Boolean(b.reference)) return a.reference ? 1 : -1;
     const ar = a.latest.passRate ?? -1;
     const br = b.latest.passRate ?? -1;
     return br - ar || a.target.localeCompare(b.target);
@@ -134,7 +151,7 @@ function fmtRate(n: number | null): string {
 
 function fmtMs(n: number | null): string {
   if (n === null) return '—';
-  return `${Math.round(n)} ms`;
+  return `${Math.round(n)}\u00a0ms`;
 }
 
 function fmtCost(n: number | null): string {
@@ -147,27 +164,30 @@ function esc(s: string): string {
   return s.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('"', '&quot;');
 }
 
-export function renderLeaderboardHtml(board: Leaderboard, opts: { cwd?: string } = {}): string {
+export function renderLeaderboardHtml(board: Leaderboard, opts: { cwd?: string; baseDir?: string } = {}): string {
   const cwd = opts.cwd ?? process.cwd();
+  const baseDir = opts.baseDir ?? cwd;
   const rows = board.targets
     .map((t) => {
       const r = t.latest;
       const rel = relative(cwd, r.path);
-      return `<tr>
-        <td data-label="Target">${esc(t.target)}</td>
+      const href = relative(baseDir, r.path).split(String.fromCharCode(92)).join('/');
+      return `<tr class="${t.reference ? 'reference' : ''}">
+        <td data-label="Target">${esc(t.target)}${t.reference ? ' <span class="muted">reference</span>' : ''}</td>
         <td data-label="Pack">${esc(r.label ?? 'Suite')}</td>
-        <td data-label="Pass rate"><strong>${esc(fmtRate(r.passRate))}</strong> <span class="muted">${r.passed}/${r.scored}</span></td>
-        <td data-label="TTFW p50">${esc(fmtMs(r.ttfwP50))}</td>
-        <td data-label="TTFW p95">${esc(fmtMs(r.ttfwP95))}</td>
-        <td data-label="Barge-in p50">${r.bargeInP50 == null ? '<span title="no barge-ins recorded" aria-label="no barge-ins recorded">—</span>' : esc(fmtMs(r.bargeInP50))}</td>
-        <td data-label="Cost">${esc(fmtCost(r.costUsd))}</td>
-        <td data-label="When">${esc(fmtBerlin(r.generatedAt) || r.generatedAt)}</td>
-        <td data-label="Source"><span class="muted">${esc(rel)}</span></td>
+        <td class="num" data-label="Pass rate"><strong>${esc(fmtRate(r.passRate))}</strong> <span class="muted">${r.passed}/${r.scored}</span></td>
+        <td class="num" data-label="TTFW p50">${esc(fmtMs(r.ttfwP50))}</td>
+        <td class="num" data-label="TTFW p95">${esc(fmtMs(r.ttfwP95))}</td>
+        <td class="num" data-label="Barge-in p50">${r.bargeInP50 == null ? '<span title="no barge-ins recorded" aria-label="no barge-ins recorded">—</span>' : esc(fmtMs(r.bargeInP50))}</td>
+        <td class="num" data-label="Cost">${esc(fmtCost(r.costUsd))}</td>
+        <td class="num" data-label="When">${esc(fmtBerlin(r.generatedAt) || r.generatedAt)}</td>
+        <td data-label="Report"><a class="report-link" href="${esc(href)}" title="${esc(rel)}">Report</a></td>
       </tr>`;
     })
     .join('\n');
 
-  const history = board.targets
+  const historyTargets = board.targets.filter((t) => t.runs.length >= 2);
+  const history = historyTargets
     .map((t) => {
       const items = t.runs
         .slice(0, 8)
@@ -180,7 +200,14 @@ export function renderLeaderboardHtml(board: Leaderboard, opts: { cwd?: string }
     })
     .join('\n');
 
-  const top = board.targets[0]?.latest;
+  const ranked = board.targets.filter((t) => !t.reference);
+  const top = ranked[0]?.latest;
+  const scoredCalls = ranked.reduce((n, t) => n + t.latest.scored, 0);
+  const medianTtfw = (() => {
+    const vals = ranked.map((t) => t.latest.ttfwP50).filter((n): n is number => n != null).sort((a, b) => a - b);
+    if (!vals.length) return null;
+    return vals[Math.floor((vals.length - 1) / 2)] ?? null;
+  })();
   const empty = !board.targets.length
     ? '<p class="lede">No suite reports found. Run <code>eunlor run --suite scenarios/ --target mock</code> or <code>eunlor seed-demo</code>, then regenerate.</p>'
     : '';
@@ -226,8 +253,13 @@ export function renderLeaderboardHtml(board: Leaderboard, opts: { cwd?: string }
     tr:hover td { background: var(--color-soft-wash); }
     .muted { color: var(--color-muted); font-size: 12px; }
     .mono { font-family: var(--mono); font-size: 12px; }
-    .hero-kpis { display: flex; flex-wrap: wrap; gap: 12px; margin: 0 0 24px; }
-    .kpi { display: inline-flex; flex-direction: column; gap: 6px; background: var(--color-panel); color: var(--color-heading); border: 0.5px solid var(--color-panel-edge); border-radius: 12px; padding: 16px 20px; min-width: 140px; }
+    .hero-kpis { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; margin: 0 0 24px; width: 100%; }
+    .kpi { display: flex; flex-direction: column; gap: 6px; background: var(--color-panel); color: var(--color-heading); border: 0.5px solid var(--color-panel-edge); border-radius: 12px; padding: 16px 20px; min-width: 0; }
+    th.num, td.num { font-variant-numeric: tabular-nums; font-family: var(--mono); font-size: 13px; white-space: nowrap; min-width: 7.5rem; }
+    td.num { color: var(--color-heading); }
+    a.report-link { color: var(--color-heading); text-decoration: underline; text-underline-offset: 3px; }
+    a.report-link:hover { color: var(--color-proof-lime); }
+    tr.reference td { color: var(--color-muted); }
     .kpi .label { font-family: var(--mono); font-size: 11px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--color-muted); }
     .kpi .value { font-size: 24px; font-weight: 510; letter-spacing: -0.022em; }
     .kpi .hint { font-size: 12.5px; color: var(--color-muted); }
@@ -238,11 +270,13 @@ export function renderLeaderboardHtml(board: Leaderboard, opts: { cwd?: string }
     code { font-family: var(--mono); font-size: 12px; background: var(--color-soft-wash); padding: 2px 6px; border-radius: 4px; }
     @media (max-width: 900px) {
       .stage { padding: 24px 16px 48px; }
+      .hero-kpis { grid-template-columns: 1fr 1fr; }
       .grid { grid-template-columns: 1fr; }
       table thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0,0,0,0); }
       table, tbody, tr, td { display: block; width: 100%; }
       tr { padding: 14px 16px; border-bottom: 0.5px solid #1c1d1e; }
       td { display: flex; justify-content: space-between; gap: 12px; padding: 4px 0; border: 0; }
+      th.num, td.num { min-width: 0; white-space: nowrap; }
       td::before { content: attr(data-label); font-family: var(--mono); font-size: 11px; letter-spacing: 0.06em; text-transform: uppercase; color: var(--color-muted); }
     }
   </style>
@@ -253,26 +287,28 @@ export function renderLeaderboardHtml(board: Leaderboard, opts: { cwd?: string }
     <h1>Leaderboard</h1>
     <p class="lede">Latest scored suite for each target, built ${esc(fmtBerlin(board.generatedAt) || 'just now')} Europe/Berlin. Time-to-first-word and barge-in are percentiles across scored calls. Local and mock runs cost $0.</p>
     <div class="hero-kpis">
-      ${top ? `<div class="kpi proof"><span class="label">Top pass rate</span><span class="value">${esc(fmtRate(top.passRate))}</span><span class="hint">${esc(top.target)}</span></div>` : ''}
-      <div class="kpi"><span class="label">Targets</span><span class="value">${board.targets.length}</span></div>
-      <div class="kpi"><span class="label">Suite reports</span><span class="value">${board.targets.reduce((n, t) => n + t.runs.length, 0)}</span></div>
+      ${top ? `<div class="kpi proof"><span class="label">Top pass rate</span><span class="value">${esc(fmtRate(top.passRate))}</span><span class="hint">${esc(top.target)}</span></div>` : '<div class="kpi proof"><span class="label">Top pass rate</span><span class="value">—</span></div>'}
+      <div class="kpi"><span class="label">Targets</span><span class="value">${ranked.length}</span></div>
+      <div class="kpi"><span class="label">Calls scored</span><span class="value">${scoredCalls}</span></div>
+      <div class="kpi"><span class="label">Median TTFW</span><span class="value">${esc(fmtMs(medianTtfw))}</span></div>
     </div>
     ${empty}
     ${board.targets.length ? `<section class="panel"><div class="panel-hd"><h2>Latest by target</h2><span class="kicker">GitHub Pages ready</span></div>
-    <table><thead><tr><th>Target</th><th>Pack</th><th>Pass rate</th><th>TTFW p50</th><th>TTFW p95</th><th>Barge-in p50</th><th>Cost</th><th>When</th><th>Source</th></tr></thead><tbody>
+    <table><thead><tr><th>Target</th><th>Pack</th><th class="num">Pass rate</th><th class="num">TTFW p50</th><th class="num">TTFW p95</th><th class="num">Barge-in p50</th><th class="num">Cost</th><th class="num">When</th><th>Report</th></tr></thead><tbody>
     ${rows}
     </tbody></table></section>
-    <h2 style="margin:32px 0 0">Recent runs</h2>
-    <div class="grid">${history}</div>` : ''}
+    ${historyTargets.length ? `<h2 style="margin:32px 0 0">Recent runs</h2><div class="grid">${history}</div>` : ''}` : ''}
   </main>
 </body>
 </html>
 `;
 }
 
-export function writeLeaderboard(opts: { roots: string[]; outFile: string; cwd?: string }): Leaderboard {
-  const board = buildLeaderboard(collectReports(opts.roots));
+export function writeLeaderboard(opts: { roots: string[]; outFile: string; cwd?: string; includeReference?: boolean }): Leaderboard {
+  const board = buildLeaderboard(collectReports(opts.roots), new Date().toISOString(), {
+    includeReference: opts.includeReference,
+  });
   mkdirSync(dirname(opts.outFile), { recursive: true });
-  writeFileSync(opts.outFile, renderLeaderboardHtml(board, { cwd: opts.cwd }));
+  writeFileSync(opts.outFile, renderLeaderboardHtml(board, { cwd: opts.cwd, baseDir: dirname(opts.outFile) }));
   return board;
 }

@@ -66,14 +66,48 @@ describe('leaderboard', () => {
     expect(rows[0]!.costUsd).toBe(0);
     expect(rows[0]!.passRate).toBeCloseTo(2 / 3);
     const board = buildLeaderboard(rows, '2026-11-10T04:00:00.000Z');
-    expect(board.targets.map((t) => t.target)).toEqual(['mock', 'Pipecat Harbour Leaf']);
-    const html = renderLeaderboardHtml(board, { cwd: '/tmp' });
+    expect(board.targets.map((t) => t.target)).toEqual(['Pipecat Harbour Leaf', 'mock']);
+    expect(board.targets[1]!.reference).toBe(true);
+    const html = renderLeaderboardHtml(board, { cwd: '/tmp', baseDir: '/tmp' });
     expect(html).toContain('Pipecat Harbour Leaf');
     expect(html).toContain('title="no barge-ins recorded"');
     expect(html).toMatch(/>—</);
     expect(html).toContain('$0');
     expect(html).toContain('Top pass rate');
+    expect(html).toContain('Calls scored');
+    expect(html).toContain('Median TTFW');
+    expect(html).toContain('>Report</a>');
+    expect(html).toContain('href="leaf/report.json"');
+    expect(html).toContain('class="reference"');
+    expect(html).toContain('reference</span>');
+    expect(html).not.toContain('Recent runs');
+    // mock 100% must not win the lime tile
+    expect(html).toMatch(/Top pass rate<\/span><span class="value">66\.7%/);
     expect(html).not.toMatch(/indigo|violet|#4f46e5/i);
+    expect(buildLeaderboard(rows, '2026-11-10T04:00:00.000Z', { includeReference: false }).targets.map((t) => t.target)).toEqual([
+      'Pipecat Harbour Leaf',
+    ]);
+  });
+
+  it('shows Recent runs only when a target has two or more reports', () => {
+    const first = metricsFromReport(
+      buildSuiteReport(
+        [scenario([call({ callId: 'a', verdict: 'passed' })])],
+        '2026-11-10T02:00:00.000Z',
+        { target: 'Pipecat Harbour Leaf' },
+      ),
+      '/tmp/leaf-a/report.json',
+    );
+    const second = metricsFromReport(
+      buildSuiteReport(
+        [scenario([call({ callId: 'b', verdict: 'failed' })])],
+        '2026-11-10T03:00:00.000Z',
+        { target: 'Pipecat Harbour Leaf' },
+      ),
+      '/tmp/leaf-b/report.json',
+    );
+    const html = renderLeaderboardHtml(buildLeaderboard([first, second], '2026-11-10T04:00:00.000Z'), { cwd: '/tmp' });
+    expect(html).toContain('Recent runs');
   });
 
   it('collects report.json files from a runs tree', () => {

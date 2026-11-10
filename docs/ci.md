@@ -34,6 +34,8 @@ pnpm exec tsx src/cli/index.ts gate \
 
 ```bash
 eunlor report --leaderboard --runs-dir runs,docs/examples --out docs/leaderboard/index.html
+# omit the mock / in-process reference row:
+# eunlor report --leaderboard --no-reference --out docs/leaderboard/index.html
 ```
 
 The page is static (GitHub Pages ready) and uses the same midnight dashboard palette.

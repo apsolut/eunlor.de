@@ -250,7 +250,8 @@ program
   .option('--leaderboard', 'Build the target comparison page', false)
   .option('--runs-dir <dir>', 'Root(s) to scan, comma-separated', 'runs,docs/examples')
   .option('--out <file>', 'Output HTML path', 'docs/leaderboard/index.html')
-  .action(async (opts: { leaderboard?: boolean; runsDir: string; out: string }) => {
+  .option('--no-reference', 'Omit mock / reference rows from the board')
+  .action(async (opts: { leaderboard?: boolean; runsDir: string; out: string; reference?: boolean }) => {
     if (!opts.leaderboard) {
       console.error('[eunlor] report currently supports --leaderboard');
       process.exitCode = 1;
@@ -258,7 +259,7 @@ program
     }
     const { writeLeaderboard } = await import('../report/leaderboard.js');
     const roots = opts.runsDir.split(',').map((s) => s.trim()).filter(Boolean);
-    const board = writeLeaderboard({ roots, outFile: opts.out, cwd: process.cwd() });
+    const board = writeLeaderboard({ roots, outFile: opts.out, cwd: process.cwd(), includeReference: opts.reference });
     console.log(`[eunlor] leaderboard ${board.targets.length} target(s) from ${board.targets.reduce((n, t) => n + t.runs.length, 0)} report(s) → ${opts.out}`);
   });
 
