@@ -35,8 +35,12 @@ export interface SuiteRunResult {
 }
 
 export async function runSuite(opts: SuiteRunOptions): Promise<SuiteRunResult> {
-  const scenarios = loadSuite(opts.suitePath);
   const target = parseTarget(opts.target ?? 'mock');
+  if (target.kind === 'livekit') {
+    const { runLiveKitSuite } = await import('./livekit-live.js');
+    return runLiveKitSuite({ ...opts, url: target.url, room: target.room });
+  }
+  const scenarios = loadSuite(opts.suitePath);
   const judge = await createJudge(opts.judge ?? 'mock', { model: opts.judgeModel, fast: opts.fast });
   let demo: DemoAgentServer | undefined;
   if (target.kind === 'demo' && !target.url) {

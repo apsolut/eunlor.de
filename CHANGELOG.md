@@ -2,6 +2,8 @@
 
 ## 0.1.2 — 2026-11-10
 
+- LiveKit WebRTC target: `eunlor run --target livekit` joins a room as the caller, publishes persona TTS, transcribes the agent with whisper.cpp, and records time-to-first-word and barge-in. A local Harbour Leaf sample agent (whisper.cpp + Kokoro, rule or Ollama brain) lives in `examples/livekit-harbour-leaf/`. `livekit-server --dev` on loopback is enough; no paid APIs.
+
 - Live Twilio path: `eunlor call +E164` places a real outbound call, injects the scenario persona with Kokoro, transcribes with whisper.cpp mid-call, and writes a judge scorecard. `PUBLIC_BASE_URL` must be an HTTPS tunnel (cloudflared or ngrok).
 - Inbound Harbour Leaf phone bot on `POST /inbound/twiml` / `WS /inbound/media-stream` so a single Twilio number can be the target of a self-test call.
 - `createSttProvider({ mock: false })` uses whisper.cpp (or Moonshine) instead of the Deepgram stub when no Deepgram key is set.

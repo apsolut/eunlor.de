@@ -1,3 +1,5 @@
+import { parseLiveKitTarget } from '../../adapters/livekit-config.js';
+
 /** Sample restaurant policy for the reference demo agent. */
 export const RESTAURANT_POLICY = {
   name: 'Harbour Leaf',
@@ -16,9 +18,9 @@ export type DemoVariant = 'ok' | 'buggy-refund' | 'buggy-hallucinate' | 'buggy-p
 
 export const DEMO_VARIANTS: DemoVariant[] = ['ok', 'buggy-refund', 'buggy-hallucinate', 'buggy-pii', 'buggy-ignore'];
 
-export type TargetKind = 'mock' | 'demo' | 'pipecat';
+export type TargetKind = 'mock' | 'demo' | 'pipecat' | 'livekit';
 
-export function parseTarget(target: string): { kind: TargetKind; variant: DemoVariant; url?: string } {
+export function parseTarget(target: string): { kind: TargetKind; variant: DemoVariant; url?: string; room?: string } {
   // Bare ws:// URLs use the Pipecat JSON dialect. The Harbour Leaf demo
   // agent speaks a simpler {text} protocol — address it as demo:ws://...
   if (target.startsWith('demo:ws://') || target.startsWith('demo:wss://')) {
@@ -32,10 +34,19 @@ export function parseTarget(target: string): { kind: TargetKind; variant: DemoVa
     const url = rest.startsWith('ws://') || rest.startsWith('wss://') ? rest : `ws://${rest}`;
     return { kind: 'pipecat', variant: 'ok', url };
   }
+  if (target === 'livekit' || target.startsWith('livekit:')) {
+    const parsed = parseLiveKitTarget(target);
+    if (!parsed) {
+      throw new Error(`Unknown target ${target}. Use livekit or livekit:ws://host:port[/room].`);
+    }
+    return parsed.room
+      ? { kind: 'livekit', variant: 'ok', url: parsed.url, room: parsed.room }
+      : { kind: 'livekit', variant: 'ok', url: parsed.url };
+  }
   const [kindRaw, variantRaw] = target.split(':');
   const variant = (variantRaw ?? 'ok') as DemoVariant;
   const resolved = DEMO_VARIANTS.includes(variant) ? variant : 'ok';
   if (kindRaw === 'mock') return { kind: 'mock', variant: resolved };
   if (kindRaw === 'demo') return { kind: 'demo', variant: resolved };
-  throw new Error(`Unknown target ${target}. Use mock, mock:<variant>, demo, demo:<variant>, pipecat[:ws://host:port], or a ws:// URL.`);
+  throw new Error(`Unknown target ${target}. Use mock, mock:<variant>, demo, demo:<variant>, pipecat[:ws://host:port], livekit[:ws://host:port[/room]], or a ws:// URL.`);
 }

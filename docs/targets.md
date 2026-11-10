@@ -9,6 +9,8 @@
 | `demo` | Starts a Harbour Leaf WebSocket agent and talks to it over `ws://`. |
 | `demo:<variant>` | A demo variant (see `src/agent/demo/policy.ts`). |
 | `ws://host:port` | An already-running demo-compatible agent. |
+| `livekit` | Join a LiveKit room over WebRTC (default `ws://127.0.0.1:7880`). |
+| `livekit:ws://host:port[/room]` | Same, with an explicit URL and optional room name. |
 
 `--local` (with `--target demo`) is the audio path: Kokoro speaks the persona, whisper.cpp transcribes, the demo agent replies on the socket, Ollama judges. Reports land under `runs/` and show up in the dashboard.
 
@@ -69,3 +71,54 @@ Default URL if you pass `--target pipecat` is `ws://127.0.0.1:8765`.
 
 Bare `ws://` / `wss://` URLs now default to the Pipecat JSON dialect. Use `demo:ws://...`
 for the Harbour Leaf demo agent's simpler `{text}` protocol.
+
+## LiveKit (WebRTC, no telephony)
+
+Eunlor joins a [LiveKit](https://livekit.com/) room as the caller participant,
+publishes the persona with Kokoro, subscribes to the agent audio, transcribes
+it with whisper.cpp, and writes the usual scorecard (including time-to-first-word
+and barge-in). Config is `LIVEKIT_URL`, optional `LIVEKIT_ROOM`, and
+`LIVEKIT_API_KEY` / `LIVEKIT_API_SECRET` from the environment. On loopback,
+`livekit-server --dev` is enough: Eunlor uses that server's documented dev
+credentials and will start `tools/bin/livekit-server --dev` if port 7880 is
+free. On hosts where UDP is not bound on loopback (common with Docker
+bridges), the spawner advertises the default-route IPv4 as the ICE
+address (`EUNLOR_LIVEKIT_NODE_IP` overrides it). For any non-loopback URL the two env vars are required. Never commit them.
+
+```bash
+# optional, if the binary is not already running
+tools/bin/livekit-server --dev
+
+pnpm exec tsx src/cli/index.ts run \
+  --suite examples/livekit-harbour-leaf/suite \
+  --target livekit \
+  --judge ollama
+```
+
+The sample agent is `examples/livekit-harbour-leaf/agent.py` (`--brain rule` by
+default, or `--brain ollama` with a local model). See that folder's README for
+venv setup. Useful first scenarios: book-table, cancel-reservation, barge-in.
+
+
+## VAPI (not wired for a live run yet)
+
+Eunlor already has a unit-tested `VapiAdapter` that speaks the public WebSocket
+dialect (`start` + base64 PCM16, `transcript` / `audio` replies) against a mock
+server. A run against a real VAPI assistant would need a VAPI account and keys,
+which this repo does not create.
+
+Two paths, both bill against VAPI credits:
+
+- **Web call (WebRTC, no phone number).** `@vapi-ai/web` or a server-side call
+  created with `type: "webCall"`. You need a public API key (browser) or a
+  private API key (server) and an `assistantId`. This is the closer analogue to
+  the LiveKit adapter and avoids PSTN costs.
+- **Phone call.** VAPI can place or receive a PSTN call with a VAPI or
+  BYO number. That needs the private API key, an assistant, and a phone number
+  id. Usage is extra on top of the platform fee.
+
+Public pricing (as of this writing, no account opened here): a new VAPI org
+starts with **$5 free credits**, then usage-based billing (about $0.05/min
+platform, plus pass-through model/voice costs). No card is required to start.
+If you want a live VAPI run, a public API key plus an assistant id is enough
+to try the web-call path first.

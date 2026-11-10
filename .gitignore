@@ -31,3 +31,4 @@ blob-report/
 
 # Local-only run history packs (recordings, transcripts). Never commit these.
 seeds/local/
+tools/livekitvenv/

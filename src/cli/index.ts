@@ -21,6 +21,7 @@ Examples:
   eunlor serve --mock
   eunlor run --suite scenarios/ --target mock --judge mock
   eunlor run --suite scenarios/01-book-table.yaml --target demo --local
+  eunlor run --suite examples/livekit-harbour-leaf/suite --target livekit
   eunlor call --mock
   eunlor tunnel --port 8080
   eunlor seed --import seeds/local
@@ -203,7 +204,7 @@ program
   .command('run')
   .description('Run a YAML scenario suite against a target and write scorecards')
   .requiredOption('--suite <path>', 'Scenario file or directory', 'scenarios/')
-  .option('--target <target>', 'mock, mock:<variant>, demo, demo:<variant>, or ws:// URL', 'mock')
+  .option('--target <target>', 'mock, mock:<variant>, demo, demo:<variant>, pipecat, livekit, or ws:// URL', 'mock')
   .option('--judge <judge>', 'mock | ollama | auto', 'mock')
   .option('--fast', 'Use the small llama3.2:1b judge (only with --judge ollama or auto)', false)
   .option('--judge-model <model>', 'Ollama tag for the LLM judge (overrides --fast and EUNLOR_OLLAMA_JUDGE_MODEL)')

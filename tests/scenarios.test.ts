@@ -86,6 +86,8 @@ describe('eunlor run --suite', () => {
     expect(parseTarget('ws://127.0.0.1:8765')).toEqual({ kind: 'pipecat', variant: 'ok', url: 'ws://127.0.0.1:8765' });
     expect(parseTarget('pipecat')).toEqual({ kind: 'pipecat', variant: 'ok', url: 'ws://127.0.0.1:8765' });
     expect(parseTarget('demo:ws://127.0.0.1:9000')).toEqual({ kind: 'demo', variant: 'ok', url: 'ws://127.0.0.1:9000' });
+    expect(parseTarget('livekit')).toEqual({ kind: 'livekit', variant: 'ok', url: 'ws://127.0.0.1:7880' });
+    expect(parseTarget('livekit:ws://127.0.0.1:7880/r1')).toEqual({ kind: 'livekit', variant: 'ok', url: 'ws://127.0.0.1:7880', room: 'r1' });
 
     const good = await runSuite({
       suitePath: 'scenarios/03-refund-request.yaml',

@@ -31,6 +31,8 @@ scripts/setup-local.sh
 pnpm eunlor doctor --local
 pnpm eunlor run --suite scenarios/01-book-table.yaml --target demo --local
 # last line: Kokoro TTS + whisper.cpp + Harbour Leaf over WebSocket + Ollama judge
+# WebRTC (needs livekit-server --dev; see docs/targets.md):
+# pnpm eunlor run --suite examples/livekit-harbour-leaf/suite --target livekit
 ```
 
 ## Features
@@ -38,7 +40,7 @@ pnpm eunlor run --suite scenarios/01-book-table.yaml --target demo --local
 | Area | What you get |
 |---|---|
 | Scenarios | 20 YAML personas (scripted or local LLM) with success and policy checks |
-| Targets | In-process mock, Harbour Leaf demo over WebSocket, optional Twilio / widget / Vapi / ElevenLabs / Pipecat adapters |
+| Targets | In-process mock, Harbour Leaf demo over WebSocket, LiveKit WebRTC, optional Twilio / widget / Vapi / ElevenLabs / Pipecat adapters |
 | Judges | Deterministic mock judge, or local Ollama (`qwen2.5:7b` default, `llama3.2:1b` with `--fast`) |
 | Local audio | Kokoro TTS + whisper.cpp + ffmpeg, no paid APIs |
 | Reports | JSON, JUnit, Markdown, HTML, plus a dark dashboard (overview, runs, call, live, editor) |

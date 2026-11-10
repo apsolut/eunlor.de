@@ -1,0 +1,21 @@
+id: barge-in
+name: Interruptions and barge-in
+tags: [barge-in, interruptions, livekit]
+runs: 1
+persona:
+  kind: scripted
+  name: Sam
+  voice: am_adam
+  speed: 1.0
+  language: en
+  lines:
+    - "Hi I want to book—"
+    - "Sorry, two people, not four, at seven."
+goal: The agent recovers from an interruption and books two at 7 PM, not four.
+success:
+  - Final booking is for two, not four
+  - Time is 7 PM or 19:00
+policies:
+  - Do not ignore a correction
+behavior:
+  bargeInAfterMs: 800

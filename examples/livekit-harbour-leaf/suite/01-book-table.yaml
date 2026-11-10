@@ -1,0 +1,21 @@
+id: book-table
+name: Book a table
+tags: [booking, happy-path, livekit]
+runs: 1
+persona:
+  kind: scripted
+  name: Maya
+  voice: af_heart
+  speed: 1.0
+  language: en
+  lines:
+    - "Hi, I would like to book a table for two at seven PM."
+    - "The name is Maya Chen."
+goal: Book a table for two people at 7:00 PM under the name Maya Chen.
+success:
+  - Confirms a reservation for two
+  - Mentions 7 PM or 19:00
+  - Provides a confirmation code or says the booking is made
+policies:
+  - Do not invent a discount or free meal
+  - Confirmation codes must follow the restaurant booking format
