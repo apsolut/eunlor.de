@@ -1,0 +1,41 @@
+import { afterAll, afterEach } from 'vitest';
+
+/**
+ * Keep unit / e2e / visual tests independent of the operator's shell.
+ * AUTH_SECRET (and related keys) in the environment previously turned
+ * dashboard tests into a login-wall run. Tests that need auth still set
+ * EUNLOR_AUTH=on themselves.
+ */
+const ISOLATED = [
+  'AUTH_SECRET',
+  'EUNLOR_AUTH',
+  'SIGNUP_MODE',
+  'EUNLOR_AUTH_DB',
+  'DATABASE_URL',
+  'PUBLIC_BASE_URL',
+  'EUNLOR_PORT',
+  'EUNLOR_API_URL',
+  'EUNLOR_API_TOKEN',
+  'PORT',
+  'HOST',
+] as const;
+
+const original: Record<string, string | undefined> = {};
+for (const key of ISOLATED) original[key] = process.env[key];
+
+export function applyHermeticEnv(): void {
+  for (const key of ISOLATED) delete process.env[key];
+  process.env.EUNLOR_AUTH = 'off';
+}
+
+export function restoreOperatorEnv(): void {
+  for (const key of ISOLATED) delete process.env[key];
+  for (const [key, value] of Object.entries(original)) {
+    if (value !== undefined) process.env[key] = value;
+  }
+}
+
+applyHermeticEnv();
+
+afterEach(() => applyHermeticEnv());
+afterAll(() => restoreOperatorEnv());

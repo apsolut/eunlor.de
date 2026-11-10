@@ -195,7 +195,7 @@ export async function startFixtureWorld(opts?: { auth?: boolean; empty?: boolean
     delete process.env.SIGNUP_MODE;
   } else {
     delete process.env.AUTH_SECRET;
-    delete process.env.EUNLOR_AUTH;
+    process.env.EUNLOR_AUTH = 'off';
     delete process.env.EUNLOR_AUTH_DB;
   }
   if (opts?.empty) process.env.EUNLOR_SHOW_EXAMPLES = '0';

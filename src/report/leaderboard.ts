@@ -172,16 +172,21 @@ export function renderLeaderboardHtml(board: Leaderboard, opts: { cwd?: string; 
       const r = t.latest;
       const rel = relative(cwd, r.path);
       const href = relative(baseDir, r.path).split(String.fromCharCode(92)).join('/');
+      const targetCell = `${esc(t.target)}${t.reference ? ' <span class="muted">reference</span>' : ''}`;
+      const rateCell = `<span class="rate">${esc(fmtRate(r.passRate))}</span> <span class="muted">${r.passed}/${r.scored}</span>`;
+      const bargeCell = r.bargeInP50 == null
+        ? '<span title="no barge-ins recorded" aria-label="no barge-ins recorded">—</span>'
+        : esc(fmtMs(r.bargeInP50));
       return `<tr class="${t.reference ? 'reference' : ''}">
-        <td data-label="Target">${esc(t.target)}${t.reference ? ' <span class="muted">reference</span>' : ''}</td>
-        <td data-label="Pack">${esc(r.label ?? 'Suite')}</td>
-        <td class="num" data-label="Pass rate"><span class="rate">${esc(fmtRate(r.passRate))}</span> <span class="muted">${r.passed}/${r.scored}</span></td>
-        <td class="num" data-label="TTFW p50">${esc(fmtMs(r.ttfwP50))}</td>
-        <td class="num" data-label="TTFW p95">${esc(fmtMs(r.ttfwP95))}</td>
-        <td class="num" data-label="Barge-in p50">${r.bargeInP50 == null ? '<span title="no barge-ins recorded" aria-label="no barge-ins recorded">—</span>' : esc(fmtMs(r.bargeInP50))}</td>
-        <td class="num" data-label="Cost">${esc(fmtCost(r.costUsd))}</td>
-        <td class="num" data-label="When">${esc(fmtBerlin(r.generatedAt) || r.generatedAt)}</td>
-        <td data-label="Report"><a class="report-link" href="${esc(href)}" title="${esc(rel)}">Report</a></td>
+        <td data-label="Target"><span class="cell">${targetCell}</span></td>
+        <td data-label="Pack"><span class="cell">${esc(r.label ?? 'Suite')}</span></td>
+        <td class="num" data-label="Pass rate"><span class="cell">${rateCell}</span></td>
+        <td class="num" data-label="TTFW p50"><span class="cell">${esc(fmtMs(r.ttfwP50))}</span></td>
+        <td class="num" data-label="TTFW p95"><span class="cell">${esc(fmtMs(r.ttfwP95))}</span></td>
+        <td class="num" data-label="Barge-in p50"><span class="cell">${bargeCell}</span></td>
+        <td class="num" data-label="Cost"><span class="cell">${esc(fmtCost(r.costUsd))}</span></td>
+        <td class="num" data-label="When"><span class="cell">${esc(fmtBerlin(r.generatedAt) || r.generatedAt)}</span></td>
+        <td data-label="Report"><span class="cell"><a class="report-link" href="${esc(href)}" title="${esc(rel)}">Report</a></span></td>
       </tr>`;
     })
     .join('\n');
@@ -275,11 +280,37 @@ export function renderLeaderboardHtml(board: Leaderboard, opts: { cwd?: string; 
       .hero-kpis { grid-template-columns: 1fr 1fr; }
       .grid { grid-template-columns: 1fr; }
       table thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0,0,0,0); }
-      table, tbody, tr, td { display: block; width: 100%; }
+      table, tbody, tr { display: block; width: 100%; }
       tr { padding: 14px 16px; border-bottom: 0.5px solid #1c1d1e; }
-      td { display: flex; justify-content: space-between; gap: 12px; padding: 4px 0; border: 0; }
-      th.num, td.num { min-width: 0; white-space: nowrap; }
-      td::before { content: attr(data-label); font-family: var(--mono); font-size: 11px; letter-spacing: 0.06em; text-transform: uppercase; color: var(--color-muted); }
+      td {
+        display: grid;
+        grid-template-columns: auto minmax(0, 1fr);
+        column-gap: 12px;
+        align-items: start;
+        width: 100%;
+        padding: 4px 0;
+        border: 0;
+        min-width: 0;
+        white-space: normal;
+      }
+      th.num, td.num { min-width: 0; white-space: normal; }
+      td::before {
+        content: attr(data-label);
+        font-family: var(--mono);
+        font-size: 11px;
+        letter-spacing: 0.06em;
+        text-transform: uppercase;
+        color: var(--color-muted);
+        justify-self: start;
+        text-align: left;
+      }
+      td > .cell {
+        justify-self: end;
+        text-align: right;
+        min-width: 0;
+        overflow-wrap: break-word;
+      }
+      td.num > .cell { white-space: nowrap; }
     }
   </style>
 </head>

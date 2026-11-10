@@ -80,6 +80,11 @@ describe('leaderboard', () => {
     expect(html).toContain('href="leaf/report.json"');
     expect(html).toContain('class="reference"');
     expect(html).toContain('reference</span>');
+    expect(html).toMatch(/<td data-label="Target"><span class="cell">mock <span class="muted">reference<\/span><\/span><\/td>/);
+    expect(html).toMatch(/<td class="num" data-label="Pass rate"><span class="cell"><span class="rate">/);
+    expect(html).toContain('grid-template-columns: auto minmax(0, 1fr)');
+    expect(html).toContain('td > .cell');
+    expect(html).not.toMatch(/td \{ display: flex; justify-content: space-between/);
     expect(html).not.toContain('Recent runs');
     // mock 100% must not win the lime tile
     expect(html).toMatch(/Top pass rate<\/span><span class="value">66\.7%/);
