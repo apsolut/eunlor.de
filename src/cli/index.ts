@@ -12,8 +12,18 @@ const program = new Command();
 
 program
   .name('eunlor')
-  .description('Open-source test-and-eval harness for voice/chat AI agents')
-  .version('0.1.0');
+  .description('Test-and-eval harness for voice and chat AI agents (MIT, self-hostable).')
+  .version('0.1.0')
+  .addHelpText('after', `
+Examples:
+  eunlor doctor
+  eunlor init
+  eunlor serve --mock
+  eunlor run --suite scenarios/ --target mock --judge mock
+  eunlor run --suite scenarios/01-book-table.yaml --target demo --local
+  eunlor call --mock
+  eunlor seed-demo
+`);
 
 program
   .command('call')
@@ -142,7 +152,21 @@ program
   .option('--upload', 'Upload the suite report to a running Eunlor server', false)
   .option('--api-url <url>', 'Base URL for --upload', process.env.EUNLOR_API_URL ?? 'http://127.0.0.1:8080')
   .option('--token <token>', 'Personal access token for --upload', process.env.EUNLOR_API_TOKEN)
-  .action(async (opts: { suite: string; target: string; judge: string; runsDir: string; upload?: boolean; apiUrl?: string; token?: string }) => {
+  .option('--local', 'Use Kokoro + whisper.cpp + Ollama against the Harbour Leaf demo WebSocket', false)
+  .action(async (opts: { suite: string; target: string; judge: string; runsDir: string; upload?: boolean; apiUrl?: string; token?: string; local?: boolean }) => {
+    if (opts.local) {
+      const { runDemoLocal } = await import('../run/demo-local.js');
+      const result = await runDemoLocal({
+        scenarioPath: opts.suite && !opts.suite.endsWith('/') ? opts.suite : undefined,
+        runsDir: opts.runsDir,
+        judge: opts.judge === 'mock' ? 'mock' : 'auto',
+      });
+      const s = result.report.summary;
+      const rate = s.passRate === null ? 'n/a' : `${Math.round(s.passRate * 1000) / 10}%`;
+      console.log(`[eunlor] demo-local done passRate=${rate} passed=${s.passed} failed=${s.failed} out=${result.outDir}`);
+      console.log('[eunlor] open the dashboard (eunlor serve --mock) and look under Runs.');
+      return;
+    }
     const { runSuite } = await import('../run/suite.js');
     const judge = opts.judge === 'ollama' || opts.judge === 'auto' || opts.judge === 'mock' ? opts.judge : 'mock';
     const result = await runSuite({
@@ -215,7 +239,43 @@ program
     await runSeedDemo(opts.out);
   });
 
+program
+  .command('init')
+  .description('Scaffold eunlor.config.json, .env.example, and a sample scenario')
+  .argument('[dir]', 'Directory to initialise', '.')
+  .action(async (dir: string) => {
+    const { initProject } = await import('./init.js');
+    const written = initProject(dir || '.');
+    if (!written.length) {
+      console.log('[eunlor] already initialised (existing files left untouched).');
+      return;
+    }
+    for (const file of written) console.log(`[eunlor] wrote ${file}`);
+    console.log('[eunlor] next: eunlor doctor   then   eunlor serve --mock');
+  });
+
+program
+  .command('doctor')
+  .description('Check ffmpeg, whisper.cpp, Kokoro, Ollama, and key env vars')
+  .action(async () => {
+    const { runDoctor, printDoctor } = await import('./doctor.js');
+    const result = await runDoctor();
+    printDoctor(result.rows);
+    if (!result.ok) {
+      console.error('[eunlor] doctor found problems. Fixes are printed above.');
+      process.exitCode = 1;
+    } else {
+      console.log('[eunlor] doctor ok');
+    }
+  });
+
 program.parseAsync(process.argv).catch((err) => {
-  console.error(err);
+  const message = err instanceof Error ? err.message : String(err);
+  console.error(`[eunlor] ${message}`);
+  if (process.env.DEBUG || process.env.EUNLOR_DEBUG) {
+    console.error(err);
+  } else {
+    console.error('[eunlor] re-run with EUNLOR_DEBUG=1 to see the stack.');
+  }
   process.exitCode = 1;
 });

@@ -1,0 +1,14 @@
+name: Feature
+description: A scenario, target, judge, or dashboard change
+labels: [enhancement]
+body:
+  - type: textarea
+    id: ask
+    attributes:
+      label: What do you want
+    validations:
+      required: true
+  - type: textarea
+    id: why
+    attributes:
+      label: Why it belongs in Eunlor

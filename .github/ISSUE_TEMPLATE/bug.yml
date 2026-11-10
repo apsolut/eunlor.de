@@ -1,0 +1,21 @@
+name: Bug
+description: Something in Eunlor does not work as documented
+labels: [bug]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+    validations:
+      required: true
+  - type: textarea
+    id: repro
+    attributes:
+      label: How to reproduce
+      placeholder: eunlor doctor output, commands, screenshots
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Version or commit

@@ -1,7 +1,11 @@
 node_modules
 dist
-runs/*
+runs
+data
 .git
-.env
-coverage
+docs/screenshots
+docs/examples
+docs/media
+models
+tools
 *.log

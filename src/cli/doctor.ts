@@ -1,0 +1,112 @@
+import { existsSync } from 'node:fs';
+import { kokoroAvailable, kokoroOnnxAvailable, resolveKokoroOnnx } from '../tts/kokoro.js';
+import { whisperCppAvailable, resolveWhisperCpp } from '../stt/whisper-cpp.js';
+import { ollamaAvailable, listOllamaModels } from '../llm/ollama.js';
+import { findExecutable } from '../local/detect.js';
+import { existingRepoPath } from '../local/paths.js';
+
+export interface DoctorRow {
+  name: string;
+  ok: boolean;
+  detail: string;
+  fix?: string;
+}
+
+export async function runDoctor(): Promise<{ ok: boolean; rows: DoctorRow[] }> {
+  const rows: DoctorRow[] = [];
+
+  const ffmpeg = findExecutable(['ffmpeg']);
+  rows.push(
+    ffmpeg
+      ? { name: 'ffmpeg', ok: true, detail: ffmpeg }
+      : { name: 'ffmpeg', ok: false, detail: 'not on PATH', fix: 'Install ffmpeg (apt install ffmpeg / brew install ffmpeg).' },
+  );
+
+  const whisper = resolveWhisperCpp();
+  rows.push(
+    whisperCppAvailable()
+      ? { name: 'whisper.cpp', ok: true, detail: `${whisper.bin} · ${whisper.model}` }
+      : {
+          name: 'whisper.cpp',
+          ok: false,
+          detail: 'binary or model missing',
+          fix: 'Run scripts/setup-local.sh (installs tools/whisper.cpp and models/ggml-tiny.en.bin).',
+        },
+  );
+
+  const kokoro = resolveKokoroOnnx();
+  const kokoroOk = await kokoroAvailable();
+  rows.push(
+    kokoroOk
+      ? {
+          name: 'Kokoro TTS',
+          ok: true,
+          detail: kokoroOnnxAvailable()
+            ? `ONNX ${kokoro.model}`
+            : `HTTP ${process.env.EUNLOR_KOKORO_URL ?? 'http://127.0.0.1:8880'}`,
+        }
+      : {
+          name: 'Kokoro TTS',
+          ok: false,
+          detail: 'ONNX files or HTTP server missing',
+          fix: 'Run scripts/setup-local.sh (creates tools/ttsvenv and models/kokoro).',
+        },
+  );
+
+  const ollamaOk = await ollamaAvailable();
+  if (!ollamaOk) {
+    rows.push({
+      name: 'Ollama',
+      ok: false,
+      detail: 'not reachable at http://127.0.0.1:11434',
+      fix: 'Install Ollama, run `ollama serve`, then `ollama pull llama3.2:1b`.',
+    });
+  } else {
+    const models = await listOllamaModels();
+    rows.push({
+      name: 'Ollama',
+      ok: models.length > 0,
+      detail: models.length ? `models: ${models.join(', ')}` : 'reachable, but no models tagged',
+      fix: models.length ? undefined : 'ollama pull llama3.2:1b',
+    });
+  }
+
+  const secret = process.env.AUTH_SECRET?.trim();
+  rows.push(
+    secret && secret.length >= 32
+      ? { name: 'AUTH_SECRET', ok: true, detail: `set (${secret.length} chars)` }
+      : {
+          name: 'AUTH_SECRET',
+          ok: !process.env.EUNLOR_AUTH || process.env.EUNLOR_AUTH === 'off',
+          detail: secret ? `too short (${secret.length} chars)` : 'unset (ok on loopback without EUNLOR_AUTH=on)',
+          fix: 'Generate one: `openssl rand -base64 48` and put it in .env. Required when binding a public address.',
+        },
+  );
+
+  for (const key of ['TWILIO_AUTH_TOKEN', 'TWILIO_ACCOUNT_SID', 'DEEPGRAM_API_KEY'] as const) {
+    const val = process.env[key]?.trim();
+    rows.push({
+      name: key,
+      ok: true,
+      detail: val ? 'set' : 'unset (ok for mock / local mode)',
+    });
+  }
+
+  const scenarios = existingRepoPath('scenarios', '01-book-table.yaml');
+  rows.push(
+    scenarios && existsSync(scenarios)
+      ? { name: 'scenarios/', ok: true, detail: scenarios }
+      : { name: 'scenarios/', ok: false, detail: 'no shipped suite in cwd', fix: 'Run `eunlor init` or clone the repo with the scenarios/ directory.' },
+  );
+
+  return { ok: rows.every((r) => r.ok), rows };
+}
+
+export function printDoctor(rows: DoctorRow[]): void {
+  const width = Math.max(...rows.map((r) => r.name.length));
+  for (const r of rows) {
+    const mark = r.ok ? 'ok  ' : 'FAIL';
+    console.log(`${mark}  ${r.name.padEnd(width)}  ${r.detail}`);
+    if (r.fix) console.log(`${''.padEnd(6 + width)}  → ${r.fix}`);
+  }
+}

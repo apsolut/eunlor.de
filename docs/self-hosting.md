@@ -69,3 +69,19 @@ Passkeys are enabled through Better Auth. Sign in, then register a passkey under
 - Scenarios: `./scenarios`
 
 Back those directories up. Rotate `AUTH_SECRET` only if you are ready to invalidate every session; issue new API tokens afterwards.
+
+
+## Docker
+
+The published-style image in `Dockerfile` runs as UID 1001 (`eunlor`), exposes `8080`, and health-checks `GET /health`.
+
+```bash
+cp .env.example .env
+docker compose up --build
+docker compose --profile local up --build
+docker compose --profile caddy up --build   # also accepted as --profile https
+```
+
+If Docker Engine is not installed on the machine, install it from https://docs.docker.com/engine/install/ and retry. Eunlor itself does not require Docker; `pnpm exec tsx src/cli/index.ts serve --mock --host 127.0.0.1` is enough for a local dashboard.
+
+On a fresh clone, compose defaults `AUTH_SECRET` to a development placeholder and `SIGNUP_MODE=open`. Change both before any public bind.

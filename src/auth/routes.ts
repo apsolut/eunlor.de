@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import type { AuthRuntime } from './instance.js';
 import { authPage, loginBody, signupBody, settingsBody } from './pages.js';
 import { twilioSignatureValid } from './twilio-signature.js';
+import { isLoginPath, rateLimit, requestOrigin, originAllowed } from '../security/http.js';
 import { isLoopbackHost, signupStore } from './policy.js';
 import { rememberPrefix, touchKey, keyMeta } from './key-meta.js';
 import { fmtBerlin } from '../dashboard/format.js';
@@ -122,7 +123,40 @@ export function verifyTwilioOrReject(
 export async function registerAuth(app: FastifyInstance, runtime: AuthRuntime, opts: { publicBaseUrl: string; bindHost: string; runsDir: string }): Promise<void> {
   const github = Boolean(process.env.GITHUB_CLIENT_ID?.trim() && process.env.GITHUB_CLIENT_SECRET?.trim());
 
+  const allowedOrigins = Array.from(
+    new Set(
+      [
+        opts.publicBaseUrl.replace(/\/$/, ''),
+        'http://127.0.0.1:8080',
+        'http://localhost:8080',
+      ].filter(Boolean),
+    ),
+  );
+
   app.addHook('onRequest', async (req, reply) => {
+    if (req.method === 'POST' && isLoginPath(req.url)) {
+      const hit = rateLimit(`login:${req.ip || 'unknown'}`, { windowMs: 15 * 60_000, max: 10 });
+      if (!hit.ok) {
+        reply.header('Retry-After', String(hit.retryAfterSec));
+        return reply.code(429).send({ error: 'Too many sign-in attempts. Try again later.' });
+      }
+    }
+    const mutating = req.method === 'POST' || req.method === 'PUT' || req.method === 'PATCH' || req.method === 'DELETE';
+    const path = req.url.split('?')[0] ?? '';
+    if (mutating && (path.startsWith('/dashboard') || path.startsWith('/api/eunlor'))) {
+      const origin = requestOrigin(req.headers);
+      if (origin) {
+        const hostOrigin = req.headers.host ? `${opts.publicBaseUrl.startsWith('https') ? 'https' : 'http'}://${String(req.headers.host).split(',')[0]}` : '';
+        if (!originAllowed({ origin, allowed: [...allowedOrigins, hostOrigin] })) {
+          return reply.code(403).send({ error: 'Cross-origin request blocked' });
+        }
+      } else {
+        const remote = req.ip || req.socket?.remoteAddress || '';
+        if (!(isLoopbackHost(opts.bindHost) && (!remote || isLoopbackHost(remote)))) {
+          return reply.code(403).send({ error: 'Cross-origin request blocked' });
+        }
+      }
+    }
     if (twilioPath(req.url)) {
       if (!verifyTwilioOrReject(req, reply, opts)) return reply; // already sent
       return;

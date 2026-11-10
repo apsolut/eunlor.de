@@ -20,7 +20,10 @@
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "suite": "tsx src/cli/index.ts run --suite scenarios/ --target mock --judge mock",
     "test:e2e": "vitest run --config vitest.e2e.config.ts",
-    "seed-demo": "tsx src/cli/index.ts seed-demo"
+    "seed-demo": "tsx src/cli/index.ts seed-demo",
+    "doctor": "tsx src/cli/index.ts doctor",
+    "demo:local": "tsx src/cli/index.ts run --suite scenarios/01-book-table.yaml --target demo --local",
+    "demo:video": "tsx scripts/record-demo.ts"
   },
   "dependencies": {
     "@better-auth/api-key": "^1.7.19",

@@ -1,4 +1,4 @@
-# Eunlor — Week 1 scaffold
+# Eunlor — production image (mock/local defaults, no paid APIs)
 FROM node:20-bookworm-slim AS deps
 WORKDIR /app
 RUN corepack enable && corepack prepare pnpm@9.15.0 --activate
@@ -15,11 +15,20 @@ WORKDIR /app
 ENV NODE_ENV=production
 ENV HOST=0.0.0.0
 ENV PORT=8080
-RUN corepack enable && corepack prepare pnpm@9.15.0 --activate
+RUN corepack enable && corepack prepare pnpm@9.15.0 --activate \
+  && apt-get update && apt-get install -y --no-install-recommends ca-certificates \
+  && rm -rf /var/lib/apt/lists/* \
+  && groupadd --system --gid 1001 eunlor \
+  && useradd --system --uid 1001 --gid eunlor --home /app --shell /usr/sbin/nologin eunlor
 COPY package.json pnpm-lock.yaml* ./
 RUN pnpm install --prod --frozen-lockfile=false
 COPY --from=build /app/dist ./dist
 COPY fixtures ./fixtures
-RUN mkdir -p runs
+COPY scenarios ./scenarios
+COPY baselines ./baselines
+RUN mkdir -p runs data && chown -R eunlor:eunlor /app
+USER eunlor
 EXPOSE 8080
+HEALTHCHECK --interval=30s --timeout=5s --start-period=15s --retries=3 \
+  CMD node -e "fetch('http://127.0.0.1:'+(process.env.PORT||8080)+'/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"
 CMD ["node", "dist/cli/index.js", "serve", "--mock"]

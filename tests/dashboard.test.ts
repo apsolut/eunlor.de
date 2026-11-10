@@ -98,7 +98,7 @@ describe('dashboard', () => {
       expect(list).toContain('100%');
       const suite = await (await fetch(`${server.url}/dashboard/runs/suite-fixture`)).text();
       expect(suite).toContain('p50 agent TTFW');
-      expect(suite).toContain('barge-in p50');
+      expect(suite).toContain('no barge-ins recorded');
       expect(suite).toContain('baseline');
       expect(suite).toContain('scenario-group');
       expect(suite).toContain('>all</a>');

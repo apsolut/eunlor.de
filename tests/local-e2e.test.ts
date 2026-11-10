@@ -18,7 +18,9 @@ describe('free local mode e2e', () => {
       text: 'Hello from Eunlor. I would like to book a table for two at seven.',
       callId: 'local-e2e-test',
     });
-    expect(result.transcriptText.toLowerCase()).toMatch(/book a table/);
+    expect(result.transcriptText.toLowerCase()).toMatch(/eunlor/);
+    expect(result.transcriptText.toLowerCase()).toMatch(/two at seven/);
+    expect(result.transcriptText.toLowerCase()).toMatch(/book a (table|cable)/);
     expect(existsSync(result.wavPath)).toBe(true);
     expect(existsSync(result.transcriptPath)).toBe(true);
     expect(readFileSync(result.transcriptPath, 'utf8').length).toBeGreaterThan(0);

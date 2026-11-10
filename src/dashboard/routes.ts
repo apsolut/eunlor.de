@@ -1,6 +1,6 @@
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { createReadStream, existsSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
-import { dirname, join, resolve } from 'node:path';
+import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { listRuns, loadSuiteRun, loadCall } from './data.js';
 import { page, esc, fmtRate } from './html.js';
@@ -8,6 +8,7 @@ import { yamlName, fmtBerlin } from './format.js';
 import { renderSuiteBody, renderCallBody, renderRunsList, renderOverview } from './views.js';
 import { loadScenarioSource } from '../scenario/load.js';
 import { LiveHub } from '../live/session.js';
+import { isSafeSegment, safeResolve } from '../security/http.js';
 
 const here = dirname(fileURLToPath(import.meta.url));
 
@@ -114,7 +115,7 @@ export async function registerDashboard(app: FastifyInstance, opts: DashboardOpt
 
   app.get('/dashboard/media/:callId/:file', async (req, reply) => {
     const { callId, file } = req.params as { callId: string; file: string };
-    if (file.includes('..') || file.includes('/')) {
+    if (!isSafeSegment(callId) || !isSafeSegment(file)) {
       reply.code(400).send('bad path');
       return;
     }
@@ -183,7 +184,7 @@ export async function registerDashboard(app: FastifyInstance, opts: DashboardOpt
   app.post('/dashboard/scenarios', async (req, reply) => {
     const body = req.body as { id?: string; source?: string };
     const id = body.id ?? '';
-    if (!id || id.includes('..') || id.includes('/')) {
+    if (!isSafeSegment(id) || !id.endsWith('.yaml') && !id.endsWith('.yml')) {
       reply.code(400).send('bad id');
       return;
     }
@@ -384,15 +385,13 @@ function readStyles(): string {
 }
 
 function resolveMedia(runsDir: string, callId: string, file: string): string | undefined {
+  if (!isSafeSegment(callId) || !isSafeSegment(file)) return undefined;
   const candidates = [
-    join(runsDir, callId, file),
-    join(process.cwd(), 'docs', 'examples', callId, file),
+    safeResolve(runsDir, callId, file),
+    safeResolve(join(process.cwd(), 'docs', 'examples'), callId, file),
   ];
   for (const p of candidates) {
-    const resolved = resolve(p);
-    if (existsSync(resolved) && (resolved.startsWith(resolve(runsDir)) || resolved.includes(`${resolve(process.cwd())}/docs/examples/`))) {
-      return resolved;
-    }
+    if (p && existsSync(p)) return p;
   }
   return undefined;
 }
