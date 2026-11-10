@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { displayPrefix, fmtBerlin, plural, sparkline } from '../src/dashboard/format.js';
+import { displayPrefix, fmtBerlin, fmtPp, plural, sparkline, yamlName } from '../src/dashboard/format.js';
 
 describe('format', () => {
   it('renders Berlin wall time without a raw ISO string', () => {
@@ -13,7 +13,17 @@ describe('format', () => {
     expect(displayPrefix('eunlor_ziBeR9abc')).toBe('eunlor_ziBeR…');
   });
 
-  it('builds a sparkline path', () => {
-    expect(sparkline([0.5, 0.9, 0.6])).toMatch(/<svg/);
+  it('builds a sparkline path and marks regressions', () => {
+    const svg = sparkline([0.5, 0.9, 0.6]);
+    expect(svg).toMatch(/<svg/);
+    expect(svg).toMatch(/class="reg"/);
+    expect(sparkline([0.4, 0.7, 0.9])).not.toMatch(/class="reg"/);
+  });
+
+  it('formats typographic minus and reads a YAML name', () => {
+    expect(fmtPp(-66.7)).toBe('−66.7 pp');
+    expect(fmtPp(4)).toBe('+4.0 pp');
+    expect(fmtPp(0)).toBe('0 pp');
+    expect(yamlName('id: book\nname: Book a table\n')).toBe('Book a table');
   });
 });

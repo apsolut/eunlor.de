@@ -256,12 +256,14 @@ describe('scenario editor POST', () => {
 describe('overview pass rate', () => {
   it('weights suites by call count so a single failing run cannot zero the hero', () => {
     const r = overviewPassRate([
-      { passRate: 0, calls: 1 },
-      { passRate: 1, calls: 10 },
-      { passRate: 0.9, calls: 9 },
+      { passRate: 0, calls: 1, generatedAt: '2026-11-01T00:00:00.000Z' },
+      { passRate: 1, calls: 10, generatedAt: '2026-11-05T00:00:00.000Z' },
+      { passRate: 0.9, calls: 9, generatedAt: '2026-11-09T00:00:00.000Z' },
     ]);
     expect(r.rate).toBeCloseTo((0 * 1 + 1 * 10 + 0.9 * 9) / 20);
     expect(r.hint).toMatch(/3 suites/);
+    expect(r.previousDeltaPp).toBe(-10);
+    expect(r.hint).toMatch(/vs previous run/);
     expect(overviewPassRate([]).rate).toBeNull();
   });
 });

@@ -34,6 +34,16 @@ export interface CallView {
   timeline: Array<{ kind: 'speech' | 'silence' | 'drop'; speaker?: 'caller' | 'bot'; startMs: number; endMs: number }>;
 }
 
+
+export function suiteTitle(id: string, report: { summary: { label?: string; target?: string; scenarios: number; generatedAt?: string } }): string {
+  const label = report.summary.label?.trim();
+  const target = report.summary.target?.trim();
+  if (label && target) return `${label} · ${target}`;
+  if (label) return label;
+  if (/^suite-\d{4}-\d{2}-\d{2}T/.test(id)) return `Local suite · ${target || 'Harbour Leaf'}`;
+  return `${id} · ${plural(report.summary.scenarios, 'scenario')}`;
+}
+
 export function listRuns(runsDir: string): RunListItem[] {
   const items: RunListItem[] = [];
   if (!existsSync(runsDir)) return items;
@@ -46,7 +56,7 @@ export function listRuns(runsDir: string): RunListItem[] {
       const generatedAt = report.summary.generatedAt || statSync(dir).mtime.toISOString();
       items.push({
         id: name,
-        title: `Suite · ${plural(report.summary.scenarios, 'scenario')}`,
+        title: suiteTitle(name, report),
         generatedAt,
         passRate: report.summary.passRate,
         calls: report.summary.calls,

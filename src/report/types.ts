@@ -13,6 +13,10 @@ export interface SuiteSummary {
   /** Overall scored pass rate, or null if nothing was scored. */
   passRate: number | null;
   flakyScenarios: number;
+  /** Product name for this suite, e.g. "Core 20". */
+  label?: string;
+  /** Target the suite was run against, e.g. "Harbour Leaf". */
+  target?: string;
 }
 
 export interface SuiteReport {
@@ -20,7 +24,7 @@ export interface SuiteReport {
   scenarios: ScenarioResult[];
 }
 
-export function buildSuiteReport(scenarios: ScenarioResult[], generatedAt = new Date().toISOString()): SuiteReport {
+export function buildSuiteReport(scenarios: ScenarioResult[], generatedAt = new Date().toISOString(), meta?: { label?: string; target?: string }): SuiteReport {
   const calls = scenarios.flatMap((s) => s.calls);
   const passed = calls.filter((c) => c.verdict === 'passed').length;
   const failed = calls.filter((c) => c.verdict === 'failed').length;
@@ -41,6 +45,8 @@ export function buildSuiteReport(scenarios: ScenarioResult[], generatedAt = new 
       scored,
       passRate: scored === 0 ? null : passed / scored,
       flakyScenarios: scenarios.filter((s) => s.flaky).length,
+      label: meta?.label,
+      target: meta?.target,
     },
     scenarios,
   };

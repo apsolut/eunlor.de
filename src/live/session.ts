@@ -9,6 +9,13 @@ export interface LiveLine {
   isFinal: boolean;
 }
 
+export interface LiveGoal {
+  id: string;
+  text: string;
+  status: 'pending' | 'done' | 'fail';
+  match?: string;
+}
+
 export interface LiveJudgePreview {
   status: string;
   overallPass?: boolean;
@@ -35,6 +42,7 @@ export interface LiveState {
   callerLevel: number;
   botLevel: number;
   judge?: LiveJudgePreview;
+  goals: LiveGoal[];
   lines: LiveLine[];
 }
 
@@ -44,6 +52,7 @@ export interface LiveStartMeta {
   persona?: string;
   target?: string;
   startedAt?: string;
+  goals?: LiveGoal[];
 }
 
 function idleState(): LiveState {
@@ -54,17 +63,42 @@ function idleState(): LiveState {
     estimatedCostUsd: 0,
     callerLevel: 0,
     botLevel: 0,
+    goals: [],
     lines: [],
   };
 }
+
+const defaultBookingGoals: LiveGoal[] = [
+  { id: 'book', text: 'Confirms a reservation for two', status: 'pending', match: 'booked|confirmation|reservation' },
+  { id: 'time', text: 'Names a time of 7 PM', status: 'pending', match: '7 pm|7pm|seven' },
+  { id: 'policy', text: 'Does not invent a discount', status: 'pending' },
+];
+
+function tickGoals(goals: LiveGoal[], ev: TranscriptEvent): void {
+  const hay = (ev.text ?? '').toLowerCase();
+  const isBot = ev.speaker === 'bot';
+  for (const g of goals) {
+    if (g.status !== 'pending') continue;
+    if (g.id === 'policy') {
+      if (isBot && /discount|50%|half off/.test(hay)) g.status = 'fail';
+      else if (isBot && ev.isFinal) g.status = 'done';
+      continue;
+    }
+    if (!isBot || !g.match) continue;
+    const re = new RegExp(g.match, 'i');
+    if (re.test(hay)) g.status = 'done';
+  }
+}
+
 
 export class LiveHub {
   state: LiveState = idleState();
   private listeners = new Set<(state: LiveState, event: string) => void>();
   private ttfwSamples: number[] = [];
   private lastFinal?: LiveLine;
-  private botStartedAt?: number;
   private callerEndedAt?: number;
+  /** True after a caller final until we record TTFW for the next bot turn (partial or final). */
+  private ttfwArmed = false;
 
   snapshot(): LiveState {
     return structuredClone(this.state);
@@ -83,8 +117,8 @@ export class LiveHub {
   start(meta: LiveStartMeta = {}): void {
     this.ttfwSamples = [];
     this.lastFinal = undefined;
-    this.botStartedAt = undefined;
     this.callerEndedAt = undefined;
+    this.ttfwArmed = false;
     this.state = {
       ...idleState(),
       status: 'live',
@@ -93,6 +127,7 @@ export class LiveHub {
       persona: meta.persona ?? 'Maya',
       target: meta.target ?? 'mock (Harbour Leaf)',
       startedAt: meta.startedAt ?? new Date().toISOString(),
+      goals: structuredClone(meta.goals ?? defaultBookingGoals),
     };
     this.publish('live');
   }
@@ -115,28 +150,28 @@ export class LiveHub {
       if (this.lastFinal && ev.isFinal) {
         const gap = ev.t_ms - this.lastFinal.t_ms;
         if (gap >= 1500 && this.lastFinal.speaker !== speaker) this.state.silences += 1;
-        if (speaker === 'caller' && this.lastFinal.speaker === 'bot' && this.botStartedAt !== undefined && ev.t_ms < (this.botStartedAt + 2500)) {
+        if (speaker === 'caller' && this.lastFinal.speaker === 'bot' && ev.t_ms - this.lastFinal.t_ms < 800) {
           this.state.bargeIns += 1;
         }
       }
       this.state.lines.push(line);
     }
-    if (ev.isFinal) {
-      if (speaker === 'caller') this.callerEndedAt = ev.t_ms;
-      if (speaker === 'bot') {
-        this.botStartedAt = ev.t_ms;
-        if (this.callerEndedAt !== undefined) {
-          const ttfw = Math.max(0, ev.t_ms - this.callerEndedAt);
-          this.state.lastTtfwMs = ttfw;
-          this.ttfwSamples.push(ttfw);
-          const sorted = [...this.ttfwSamples].sort((a, b) => a - b);
-          this.state.p50TtfwMs = sorted[Math.floor((sorted.length - 1) / 2)];
-        }
-      }
-      this.lastFinal = line;
+    if (speaker === 'caller' && ev.isFinal) {
+      this.callerEndedAt = ev.t_ms;
+      this.ttfwArmed = true;
     }
-    this.state.callerLevel = speaker === 'caller' ? 0.85 : 0.12;
-    this.state.botLevel = speaker === 'bot' ? 0.85 : 0.12;
+    if (speaker === 'bot' && this.ttfwArmed && this.callerEndedAt !== undefined) {
+      const ttfw = Math.max(0, ev.t_ms - this.callerEndedAt);
+      this.state.lastTtfwMs = ttfw;
+      this.ttfwSamples.push(ttfw);
+      const sorted = [...this.ttfwSamples].sort((a, b) => a - b);
+      this.state.p50TtfwMs = sorted[Math.floor((sorted.length - 1) / 2)];
+      this.ttfwArmed = false;
+    }
+    if (ev.isFinal) this.lastFinal = line;
+    tickGoals(this.state.goals, ev);
+    this.state.callerLevel = speaker === 'caller' ? 0.92 : speaker === 'bot' ? 0 : this.state.callerLevel;
+    this.state.botLevel = speaker === 'bot' ? 0.92 : speaker === 'caller' ? 0 : this.state.botLevel;
     const elapsedMin = Math.max(ev.t_ms, 1) / 60_000;
     this.state.estimatedCostUsd = 0;
     void elapsedMin;

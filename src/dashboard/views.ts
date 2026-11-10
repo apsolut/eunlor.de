@@ -5,9 +5,9 @@ import type { Baseline } from '../report/gate.js';
 import type { CallOutcome } from '../run/outcome.js';
 import type { ScenarioResult } from '../run/scenario-runner.js';
 import type { CallView, RunListItem } from './data.js';
-import { suiteLatency, topFailures } from './data.js';
+import { suiteLatency, topFailures, suiteTitle } from './data.js';
 import { esc, fmtMs, fmtRate, td } from './html.js';
-import { fmtBerlin, plural, sparkline } from './format.js';
+import { fmtBerlin, plural, sparkline, fmtPp } from './format.js';
 
 export function statusBadge(r: { passRate: number | null; failed: number; status?: string }): string {
   if (r.status === 'judge_error') return `<span class="badge harness">judge error</span>`;
@@ -40,12 +40,8 @@ export function baselineDelta(report: SuiteReport, baseline?: Baseline): { pp: n
   return { pp, label: `${sign}${pp.toFixed(1)} pp vs baseline` };
 }
 
-function prettySuiteTitle(id: string, generatedAt?: string): string {
-  if (/^suite-\d{4}-\d{2}-\d{2}T/.test(id)) {
-    const when = fmtBerlin(generatedAt) || fmtBerlin(id.slice(6).replace(/-(\d{2})Z$/, ':$1Z'));
-    return when ? `Local suite · ${when}` : 'Local suite';
-  }
-  return id;
+function prettySuiteTitle(id: string, report: { summary: { label?: string; target?: string; scenarios: number; generatedAt?: string } }): string {
+  return suiteTitle(id, report);
 }
 
 export function renderSuiteBody(id: string, report: SuiteReport, filter: 'all' | 'failed' | 'flaky'): string {
@@ -72,8 +68,8 @@ export function renderSuiteBody(id: string, report: SuiteReport, filter: 'all' |
           <p class="hint">p95 ${esc(fmtMs(ttfw.p95))} · barge-in p50 ${esc(fmtMs(bargeIn.p50))}</p>
         </article>
         <article class="kpi">
-          <p class="label">Cost / baseline Δ</p>
-          <p class="value">${delta.pp === null ? '$0' : Math.abs(delta.pp) < 0.05 ? '0 pp' : `${delta.pp > 0 ? '+' : ''}${delta.pp.toFixed(1)} pp`}</p>
+          <p class="label">Baseline Δ</p>
+          <p class="value">${delta.pp === null ? '—' : esc(fmtPp(delta.pp))}</p>
           <p class="hint">$0 local · ${esc(delta.label)}</p>
         </article>
       </div>`;
@@ -93,7 +89,7 @@ export function renderSuiteBody(id: string, report: SuiteReport, filter: 'all' |
 
   return `
           <p class="kicker">Suite scorecard</p>
-          <h1>${esc(prettySuiteTitle(id, report.summary.generatedAt))}</h1>
+          <h1>${esc(prettySuiteTitle(id, report))}</h1>
           <p class="lede">Generated ${esc(fmtBerlin(report.summary.generatedAt) || 'at an unknown time')}. ${plural(report.summary.calls, 'call')} across ${plural(report.summary.scenarios, 'scenario')}.</p>
           ${kpis}
           ${filters}
@@ -286,7 +282,7 @@ function renderJudge(call: CallView): string {
 
 export function renderRunsList(runs: RunListItem[]): string {
   const suites = [...runs].filter((r) => r.kind === 'suite').sort((a, b) => a.generatedAt.localeCompare(b.generatedAt));
-  const spark = suites.length ? `<div class="trend desktop-only"><span class="kicker">Pass rate</span>${sparkline(suites.map((s) => s.passRate ?? 0))}</div>` : '';
+  const spark = suites.length ? `<div class="trend desktop-only"><span class="kicker">Pass rate</span>${sparkline(suites.map((s) => s.passRate ?? 0))}<span class="spark-latest">${esc(fmtRate(suites.at(-1)?.passRate ?? null))}</span></div>` : '';
   const rows = runs
     .map(
       (r) => `<tr>
@@ -314,12 +310,31 @@ export function renderRunsList(runs: RunListItem[]): string {
 }
 
 
-export function overviewPassRate(suites: { passRate: number | null; calls: number }[]): { rate: number | null; hint: string } {
+export function overviewPassRate(
+  suites: { passRate: number | null; calls: number; generatedAt?: string; title?: string }[],
+): { rate: number | null; hint: string; previousDeltaPp: number | null; lastRate: number | null; lastTitle?: string; prevTitle?: string } {
   const scored = suites.filter((s): s is typeof s & { passRate: number } => s.passRate != null);
-  if (!scored.length) return { rate: null, hint: 'No suite yet' };
+  if (!scored.length) return { rate: null, hint: 'No suite yet', previousDeltaPp: null, lastRate: null };
   const weight = scored.reduce((n, s) => n + Math.max(s.calls, 1), 0);
   const rate = scored.reduce((n, s) => n + s.passRate * Math.max(s.calls, 1), 0) / weight;
-  return { rate, hint: `Weighted across ${plural(scored.length, 'suite')}` };
+  const chrono = [...scored].sort((a, b) => (a.generatedAt ?? '').localeCompare(b.generatedAt ?? ''));
+  const last = chrono.at(-1);
+  const prev = chrono.at(-2);
+  const previousDeltaPp =
+    last && prev ? Math.round((last.passRate - prev.passRate) * 1000) / 10 : null;
+  const lastRate = last ? Math.round(last.passRate * 1000) / 10 : null;
+  const deltaHint =
+    previousDeltaPp === null
+      ? ''
+      : `. Latest suite ${lastRate}%, ${fmtPp(previousDeltaPp)} vs previous run`;
+  return {
+    rate,
+    hint: `Weighted across ${plural(scored.length, 'suite')}${deltaHint}`,
+    previousDeltaPp,
+    lastRate,
+    lastTitle: last?.title,
+    prevTitle: prev?.title,
+  };
 }
 
 export function renderOverview(opts: { runs: RunListItem[]; scenarioCount: number; authOn: boolean }): string {
@@ -330,6 +345,7 @@ export function renderOverview(opts: { runs: RunListItem[]; scenarioCount: numbe
   const failed = runs.reduce((n, r) => n + r.failed, 0);
   const chrono = [...suites].sort((a, b) => a.generatedAt.localeCompare(b.generatedAt));
   const spark = chrono.length ? sparkline(chrono.map((s) => s.passRate ?? 0), 160, 36) : '';
+  const sparkLast = chrono.at(-1)?.passRate;
   const recent = runs
     .slice(0, 8)
     .map(
@@ -359,7 +375,12 @@ export function renderOverview(opts: { runs: RunListItem[]; scenarioCount: numbe
             <article class="kpi${(overviewRate.rate ?? 0) >= 0.8 ? ' proof' : ''}">
               <p class="label">Recent pass rate</p>
               <p class="value">${esc(fmtRate(overviewRate.rate))}</p>
-              <p class="hint">${esc(overviewRate.hint)}</p>
+              ${
+                overviewRate.previousDeltaPp === null
+                  ? `<p class="hint">${esc(overviewRate.hint)}</p>`
+                  : `<p class="kpi-delta ${overviewRate.previousDeltaPp < 0 ? 'is-down' : overviewRate.previousDeltaPp > 0 ? 'is-up' : ''}">Latest ${esc(fmtRate((overviewRate.lastRate ?? 0) / 100))} <strong>${esc(fmtPp(overviewRate.previousDeltaPp))}</strong></p>
+              <p class="hint">Weighted across ${esc(plural(suites.filter((s) => s.passRate != null).length, 'suite'))} vs previous run</p>`
+              }
             </article>
             <article class="kpi">
               <p class="label">Recorded calls</p>
@@ -368,8 +389,10 @@ export function renderOverview(opts: { runs: RunListItem[]; scenarioCount: numbe
             </article>
             <article class="kpi">
               <p class="label">Trend</p>
-              <p class="value spark-wrap">${spark || '—'}</p>
-              <p class="hint">${chrono.length ? `Pass rate across ${plural(chrono.length, 'suite')}` : 'No suites yet'}</p>
+              <div class="value spark-wrap spark-frame">${spark || '—'}
+                ${spark ? `<span class="spark-latest">${esc(fmtRate(sparkLast ?? null))}</span>` : ''}
+              </div>
+              <p class="hint">${chrono.length ? `Older → latest · ${plural(chrono.length, 'suite')}` : 'No suites yet'}</p>
             </article>
             <article class="kpi">
               <p class="label">Library</p>

@@ -1,7 +1,11 @@
 export function logoMark(): string {
   return `<svg class="logo-mark" viewBox="0 0 32 32" width="28" height="28" aria-hidden="true">
-    <rect x="1.25" y="1.25" width="29.5" height="29.5" rx="7" fill="none" stroke="currentColor" stroke-width="1.25"/>
-    <path d="M10 9h12.5M10 9v14M10 16h9.5M10 23h12.5" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="square" stroke-linejoin="miter"/>
+    <rect x="5.5" y="12" width="3.2" height="10" rx="1.1" fill="currentColor"/>
+    <rect x="10.6" y="7" width="3.2" height="15" rx="1.1" fill="currentColor"/>
+    <rect x="15.7" y="4" width="3.2" height="18" rx="1.1" fill="currentColor"/>
+    <rect x="20.8" y="8.5" width="3.2" height="13.5" rx="1.1" fill="currentColor"/>
+    <rect x="25.9" y="13" width="3.2" height="9" rx="1.1" fill="currentColor"/>
+    <path d="M4 24h24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
   </svg>`;
 }
 

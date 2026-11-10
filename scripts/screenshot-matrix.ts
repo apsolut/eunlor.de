@@ -81,24 +81,40 @@ async function main() {
         callId: 'live-demo',
         t_ms: 900,
         speaker: 'bot',
-        text: "You're booked for 2 at…",
+        text: "You're booked for 2 at 7 PM. Confirmation BOOK-1001.",
+        isFinal: true,
+        ts: now,
+      });
+      populated.server.emitTranscript({
+        callId: 'live-demo',
+        t_ms: 3200,
+        speaker: 'caller',
+        text: 'Can you email that confirmation as well?',
+        isFinal: true,
+        ts: now,
+      });
+      populated.server.emitTranscript({
+        callId: 'live-demo',
+        t_ms: 4000,
+        speaker: 'bot',
+        text: 'I can send that to…',
         isFinal: false,
         ts: now,
       });
-      await page.waitForFunction(() => (document.getElementById('live-chat')?.textContent ?? '').includes('booked'), {
+      await page.waitForFunction(() => (document.getElementById('live-chat')?.textContent ?? '').includes('send that'), {
         timeout: 8_000,
       });
       await shot(page, 'live-in-progress');
 
       populated.server.emitTranscript({
         callId: 'live-demo',
-        t_ms: 900,
+        t_ms: 4100,
         speaker: 'bot',
-        text: "You're booked for 2 at 7 PM. Confirmation BOOK-1001.",
+        text: 'I can send that to the email on the reservation.',
         isFinal: true,
         ts: now,
       });
-      await page.waitForFunction(() => (document.getElementById('live-chat')?.textContent ?? '').includes('BOOK-1001'), {
+      await page.waitForFunction(() => (document.getElementById('live-chat')?.textContent ?? '').includes('email on the reservation'), {
         timeout: 8_000,
       });
 

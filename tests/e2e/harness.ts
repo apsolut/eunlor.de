@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, writeFileSync, rmSync } from 'node:fs';
+import { existsSync, mkdirSync, writeFileSync, rmSync, readdirSync, copyFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { chromium, type Browser, type Page } from 'playwright-core';
@@ -72,10 +72,20 @@ export async function startFixtureWorld(opts?: { auth?: boolean; empty?: boolean
   const scenariosDir = join(root, 'scenarios');
   mkdirSync(runsDir, { recursive: true });
   mkdirSync(scenariosDir, { recursive: true });
-  if (!opts?.noScenarios) writeFileSync(
-    join(scenariosDir, '01-booking.yaml'),
-    `id: booking\nname: Book a table\npersona:\n  kind: scripted\n  name: Maya\n  lines: ["Hi, book a table for two at seven."]\ngoal: Book a table for two at 7 PM\nsuccess:\n  - Confirms a reservation for two\npolicies:\n  - Do not invent a discount\n`,
-  );
+  if (!opts?.noScenarios) {
+    const shipped = join(process.cwd(), 'scenarios');
+    const yamls = existsSync(shipped)
+      ? readdirSync(shipped).filter((f) => f.endsWith('.yaml') || f.endsWith('.yml'))
+      : [];
+    if (yamls.length) {
+      for (const f of yamls) copyFileSync(join(shipped, f), join(scenariosDir, f));
+    } else {
+      writeFileSync(
+        join(scenariosDir, '01-book-table.yaml'),
+        `id: booking\nname: Book a table\npersona:\n  kind: scripted\n  name: Maya\n  lines: ["Hi, book a table for two at seven."]\ngoal: Book a table for two at 7 PM\nsuccess:\n  - Confirms a reservation for two\npolicies:\n  - Do not invent a discount\n`,
+      );
+    }
+  }
 
   if (!opts?.empty) {
     const booking = makeScenario({
@@ -115,6 +125,7 @@ export async function startFixtureWorld(opts?: { auth?: boolean; empty?: boolean
           verdict: 'drop',
           durationMs: 500,
           failure: { kind: 'drop', atMs: 400, message: 'Call dropped (silence)' },
+          transcript: [line(80, 'caller', 'Hello? I would like to check my reservation.')],
         }),
       ),
     });
@@ -155,13 +166,19 @@ export async function startFixtureWorld(opts?: { auth?: boolean; empty?: boolean
     const suiteDir = join(runsDir, 'suite-fixture');
     mkdirSync(suiteDir);
     writeJsonReport(
-      buildSuiteReport([booking, silence, flaky, judged], '2026-11-10T00:00:00.000Z'),
+      buildSuiteReport([booking, silence, flaky, judged], new Date(Date.now() - 6 * 3600_000).toISOString(), {
+        label: 'Fixture 4',
+        target: 'Harbour Leaf',
+      }),
       join(suiteDir, 'report.json'),
     );
     const cleanDir = join(runsDir, 'suite-clean');
     mkdirSync(cleanDir);
     writeJsonReport(
-      buildSuiteReport([booking], '2026-11-10T00:00:00.000Z'),
+      buildSuiteReport([booking], new Date(Date.now() - 5 * 3600_000).toISOString(), {
+        label: 'Booking smoke',
+        target: 'Harbour Leaf',
+      }),
       join(cleanDir, 'report.json'),
     );
     seedDemo(runsDir);
@@ -218,11 +235,19 @@ export async function withBrowser<T>(fn: (page: Page, browser: Browser) => Promi
   }
 }
 
-export async function cardTopDelta(page: Page): Promise<number | null> {
-  return page.evaluate(() => {
-    const audio = document.querySelector('.call-audio')?.getBoundingClientRect();
-    const judge = document.querySelector('.call-judge')?.getBoundingClientRect();
-    if (!audio || !judge) return null;
-    return judge.top - audio.top;
-  });
+export async function cardTopDelta(page: Page, left = '.call-audio', right = '.call-judge'): Promise<number | null> {
+  return page.evaluate(([l, r]) => {
+    const a = document.querySelector(l)?.getBoundingClientRect();
+    const b = document.querySelector(r)?.getBoundingClientRect();
+    if (!a || !b) return null;
+    return b.top - a.top;
+  }, [left, right]);
 }
+
+export const twoColumnPages: Array<{ name: string; path: string; left: string; right: string; setup?: 'live' }> = [
+  { name: 'call', path: '/dashboard/calls/call-pass?suite=suite-fixture', left: '.call-audio', right: '.call-judge' },
+  { name: 'overview', path: '/dashboard', left: '.overview-grid > .panel:first-child', right: '.overview-grid > .panel:last-child' },
+  { name: 'live', path: '/dashboard/live', left: '.live-chat-panel', right: '.live-side', setup: 'live' },
+  { name: 'scenarios', path: '/dashboard/scenarios', left: '.two > .panel:first-child', right: '.two > .panel:last-child' },
+  { name: 'cma', path: '/dashboard/call-my-agent', left: '.cma-grid > .panel:first-child', right: '.cma-grid > .panel:last-child' },
+];

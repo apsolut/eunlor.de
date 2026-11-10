@@ -25,12 +25,31 @@
   const statusLabel = (s) =>
     ({ idle: 'Idle', live: 'Live', ended: 'Ended', disconnected: 'Disconnected' }[s] || s);
 
+  const meterShape = [0.18, 0.3, 0.45, 0.62, 0.84, 1, 0.9, 0.68, 0.42, 0.55, 0.78, 0.96, 0.72, 0.48, 0.33, 0.52, 0.8, 0.64, 0.4, 0.28, 0.5, 0.74, 0.58, 0.36];
   function meter(level, side) {
-    const bars = Array.from({ length: 20 }, (_, i) => {
-      const on = (i + 1) / 20 <= level;
-      return `<i class="${on ? 'on' : ''}"></i>`;
+    const live = Math.max(0, Math.min(1, level || 0));
+    if (live < 0.06) {
+      return `<div class="meter" data-side="${side}"><span>${side}</span><div class="meter-bars is-quiet" role="img" aria-label="${side} silent"><i class="baseline"></i></div></div>`;
+    }
+    const bars = meterShape.map((shape) => {
+      const h = Math.max(6, Math.round(6 + shape * 30 * live));
+      return `<i class="on" style="height:${h}px"></i>`;
     }).join('');
-    return `<div class="meter" data-side="${side}"><span>${side}</span><div class="meter-bars">${bars}</div></div>`;
+    return `<div class="meter" data-side="${side}"><span>${side}</span><div class="meter-bars" role="img" aria-label="${side} level">${bars}</div></div>`;
+  }
+
+  function goalsPanel() {
+    const goals = state.goals || [];
+    if (state.status === 'idle') return '';
+    const done = goals.filter((g) => g.status === 'done').length;
+    const items = goals.map((g) => {
+      const cls = g.status === 'done' ? 'is-done' : g.status === 'fail' ? 'is-fail' : '';
+      return `<li class="${cls}"><span class="box" aria-hidden="true"></span><span class="g-text">${escapeHtml(g.text)}</span></li>`;
+    }).join('');
+    return `<section class="panel live-goals-panel">
+      <div class="panel-hd"><h2>Scenario goals</h2><span class="kicker">${done}/${goals.length || 0}</span></div>
+      <ol class="live-goals">${items || '<li class="g-text" style="padding:16px 24px">No goals on this scenario.</li>'}</ol>
+    </section>`;
   }
 
   function bubble(line) {
@@ -75,14 +94,37 @@
   }
 
   function idleView() {
+    const idleKpi = (label, hint) => `<article class="kpi"><p class="label">${label}</p><p class="value">—</p><p class="hint">${hint}</p></article>`;
     return `
       <p class="kicker">Live console</p>
       <h1>Live call</h1>
       <p class="lede">Watch a call as it happens: turns, latency, and a judge preview when it ends.</p>
-      <div class="empty live-empty">
-        <p>No call is running on this server.</p>
-        <p>Place one from the lab, or run <code>eunlor call --local</code> from a terminal.</p>
-        <p><a class="pill" href="/dashboard/call-my-agent">Call my agent</a></p>
+      <div class="kpi-row live-kpis is-idle">
+        ${idleKpi('Agent TTFW', 'Last turn')}
+        ${idleKpi('p50 TTFW', 'This call so far')}
+        ${idleKpi('Barge-ins', 'Caller spoke over the bot')}
+        ${idleKpi('Silences', 'Gaps over 1.5 s')}
+        ${idleKpi('Est. cost', '$0 local')}
+      </div>
+      <div class="live-grid">
+        <section class="panel live-chat-panel">
+          <div class="panel-hd"><h2>Transcript</h2><span class="kicker">Waiting</span></div>
+          <div class="empty live-empty">
+            <p>No call is running on this server.</p>
+            <p>Place one from the lab, or run <code>eunlor call --local</code> from a terminal.</p>
+            <p><a class="pill" href="/dashboard/call-my-agent">Call my agent</a></p>
+          </div>
+        </section>
+        <aside class="live-side">
+          <section class="panel">
+            <div class="panel-hd"><h2>Judge preview</h2><span class="kicker">Idle</span></div>
+            <p class="lede">Scores appear here after the call ends.</p>
+          </section>
+          <section class="panel">
+            <div class="panel-hd"><h2>Scenario goals</h2><span class="kicker">0/0</span></div>
+            <p class="lede">Criteria tick off live once a call is placed.</p>
+          </section>
+        </aside>
       </div>`;
   }
 
@@ -101,12 +143,16 @@
           <p class="kicker" id="live-status"><span class="pulse ${st === 'live' ? '' : 'is-off'}" aria-hidden="true"></span>${statusLabel(st)}</p>
           <h1>${escapeHtml(state.scenario || 'Live call')}</h1>
           <p class="lede live-meta">
-            <span>${escapeHtml(state.persona || 'Persona')}</span>
-            <span>${escapeHtml(state.target || 'Target')}</span>
-            <span class="mono" id="live-timer">00:00</span>
+            <span><span class="meta-k">Persona</span>${escapeHtml(state.persona || '—')}</span>
+            <span class="sep" aria-hidden="true">·</span>
+            <span><span class="meta-k">Target</span>${escapeHtml(state.target || '—')}</span>
           </p>
         </div>
         <div class="live-actions">
+          <div>
+            <p class="live-clock-label">Elapsed</p>
+            <p class="live-clock mono" id="live-timer">00:00</p>
+          </div>
           ${stop}
           ${report}
         </div>
@@ -124,7 +170,10 @@
           <div class="live-meters">${meter(state.callerLevel, 'caller')}${meter(state.botLevel, 'bot')}</div>
           <ol class="live-chat" id="live-chat" aria-live="polite">${(state.lines || []).map(bubble).join('') || '<li class="bubble muted"><p>Waiting for the first turn…</p></li>'}</ol>
         </section>
-        ${judgePanel()}
+        <div class="live-side">
+          ${judgePanel()}
+          ${goalsPanel()}
+        </div>
       </div>`;
   }
 
@@ -147,30 +196,8 @@
   }
 
   function apply(next) {
-    const was = state.status;
     state = next;
-    if (was !== next.status || was === 'idle' || next.status === 'idle') render();
-    else {
-      const set = (id, v) => {
-        const n = document.getElementById(id);
-        if (n) n.textContent = v;
-      };
-      set('m-ttfw', fmtMs(state.lastTtfwMs));
-      set('m-p50', fmtMs(state.p50TtfwMs));
-      set('m-barge', String(state.bargeIns));
-      set('m-sil', String(state.silences));
-      set('m-cost', fmtMoney(state.estimatedCostUsd));
-      const chat = document.getElementById('live-chat');
-      if (chat) {
-        chat.innerHTML = (state.lines || []).map(bubble).join('');
-        chat.scrollTop = chat.scrollHeight;
-      }
-      document.querySelectorAll('.meter').forEach((m) => {
-        const side = m.getAttribute('data-side');
-        const level = side === 'bot' ? state.botLevel : state.callerLevel;
-        m.outerHTML = meter(level, side);
-      });
-    }
+    render();
   }
 
   async function boot() {

@@ -11,7 +11,7 @@ describe('scenario editor', () => {
         const base = world.server.url;
         await page.goto(`${base}/dashboard/scenarios`, { waitUntil: 'domcontentloaded' });
         expect(await page.locator('h1').textContent()).toMatch(/Scenario editor/);
-        expect(await page.locator('.scenario-list a.is-active').textContent()).toMatch(/01-booking.yaml/);
+        expect(await page.locator('.scenario-list a.is-active').textContent()).toMatch(/01-book-table.yaml/);
 
         const next = `id: booking
 name: Book a table
@@ -28,16 +28,16 @@ policies:
         await page.fill('textarea[name=source]', next);
         await Promise.all([page.waitForNavigation(), page.click('button[type=submit]')]);
         expect(await page.locator('textarea[name=source]').inputValue()).toMatch(/eight/);
-        expect(readFileSync(join(world.scenariosDir, '01-booking.yaml'), 'utf8')).toMatch(/eight/);
+        expect(readFileSync(join(world.scenariosDir, '01-book-table.yaml'), 'utf8')).toMatch(/eight/);
 
         await page.fill('textarea[name=source]', 'not: valid: yaml: [');
         await Promise.all([page.waitForNavigation(), page.click('button[type=submit]')]);
         expect(await page.locator('h1').textContent()).toMatch(/Invalid YAML/i);
         expect(await page.locator('body').textContent()).toMatch(/unchanged/i);
         expect(await page.locator('a:has-text("Back to the editor")').getAttribute('href')).toMatch(
-          /scenarios\?id=01-booking\.yaml/,
+          /scenarios\?id=01-book-table.yaml/,
         );
-        expect(readFileSync(join(world.scenariosDir, '01-booking.yaml'), 'utf8')).toMatch(/eight/);
+        expect(readFileSync(join(world.scenariosDir, '01-book-table.yaml'), 'utf8')).toMatch(/eight/);
       });
     } finally {
       await world.close();

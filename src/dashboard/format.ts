@@ -23,24 +23,44 @@ export function plural(n: number, word: string, words = `${word}s`): string {
   return `${n} ${n === 1 ? word : words}`;
 }
 
-/** Tiny pass-rate sparkline. Values are 0..1, chronological. */
+/** Signed percentage-point delta, with a typographic minus. */
+export function fmtPp(n: number | null | undefined): string {
+  if (n === null || n === undefined) return '—';
+  if (Math.abs(n) < 0.05) return '0 pp';
+  return `${n > 0 ? '+' : '−'}${Math.abs(n).toFixed(1)} pp`;
+}
+
+/** First `name:` value in a scenario YAML, if present. */
+export function yamlName(source: string): string | undefined {
+  const m = source.match(/^[ \t]*name:[ \t]*(?:["']([^"'\n]+)["']|([^#\n]+))/m);
+  const v = (m?.[1] ?? m?.[2] ?? '').trim();
+  return v || undefined;
+}
+
+/** Tiny pass-rate sparkline. Values are 0..1, chronological. Regression legs are marked. */
 export function sparkline(values: number[], width = 128, height = 28): string {
   const pts = values.length ? values : [0];
-  const max = 1;
   const step = pts.length === 1 ? width : width / (pts.length - 1);
-  const path = pts
-    .map((v, i) => {
-      const x = i * step;
-      const y = height - 2 - Math.max(0, Math.min(max, v)) * (height - 4);
-      return `${i === 0 ? 'M' : 'L'}${x.toFixed(1)} ${y.toFixed(1)}`;
-    })
-    .join(' ');
-  const last = pts[pts.length - 1] ?? 0;
-  const lx = (pts.length - 1) * step;
-  const ly = height - 2 - Math.max(0, Math.min(max, last)) * (height - 4);
-  return `<svg class="spark" viewBox="0 0 ${width} ${height}" width="${width}" height="${height}" role="img" aria-label="Pass rate across ${pts.length} runs">
-    <path d="${path}" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" />
-    <circle cx="${lx.toFixed(1)}" cy="${ly.toFixed(1)}" r="2.2" fill="currentColor" />
+  const xy = pts.map((v, i) => {
+    const x = i * step;
+    const y = height - 2 - Math.max(0, Math.min(1, v)) * (height - 4);
+    return { x, y, v };
+  });
+  let ok = '';
+  let reg = '';
+  for (let i = 1; i < xy.length; i++) {
+    const a = xy[i - 1]!;
+    const b = xy[i]!;
+    const seg = `M${a.x.toFixed(1)} ${a.y.toFixed(1)} L${b.x.toFixed(1)} ${b.y.toFixed(1)}`;
+    if (b.v + 0.05 < a.v) reg += seg;
+    else ok += seg;
+  }
+  const last = xy.at(-1)!;
+  const lastCls = xy.length > 1 && last.v + 0.05 < (xy.at(-2)?.v ?? last.v) ? 'reg' : '';
+  return `<svg class="spark" viewBox="0 0 ${width} ${height}" width="${width}" height="${height}" role="img" aria-label="Pass rate across ${pts.length} runs, latest ${Math.round(last.v * 100)} percent">
+    ${ok ? `<path d="${ok}" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" />` : ''}
+    ${reg ? `<path class="reg" d="${reg}" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" />` : ''}
+    <circle class="${lastCls}" cx="${last.x.toFixed(1)}" cy="${last.y.toFixed(1)}" r="2.2" fill="currentColor" />
   </svg>`;
 }
 

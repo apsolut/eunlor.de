@@ -3,7 +3,8 @@ import { createReadStream, existsSync, readFileSync, readdirSync, writeFileSync 
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { listRuns, loadSuiteRun, loadCall } from './data.js';
-import { page, esc } from './html.js';
+import { page, esc, fmtRate } from './html.js';
+import { yamlName, fmtBerlin } from './format.js';
 import { renderSuiteBody, renderCallBody, renderRunsList, renderOverview } from './views.js';
 import { loadScenarioSource } from '../scenario/load.js';
 import { LiveHub } from '../live/session.js';
@@ -146,7 +147,11 @@ export async function registerDashboard(app: FastifyInstance, opts: DashboardOpt
     const current = q && files.includes(q) ? q : files[0];
     const text = current ? readFileSync(join(scenariosDir, current), 'utf8') : '';
     const links = files
-      .map((f) => `<a class="${f === current ? 'is-active' : ''}" href="/dashboard/scenarios?id=${encodeURIComponent(f)}">${esc(f)}</a>`)
+      .map((f) => {
+        const src = readFileSync(join(scenariosDir, f), 'utf8');
+        const name = yamlName(src);
+        return `<a class="${f === current ? 'is-active' : ''}" href="/dashboard/scenarios?id=${encodeURIComponent(f)}"><span class="sc-name">${esc(name || f)}</span><span class="sc-file">${esc(f)}</span></a>`;
+      })
       .join('');
     reply.type('text/html').send(
       view(req, {
@@ -155,13 +160,18 @@ export async function registerDashboard(app: FastifyInstance, opts: DashboardOpt
         body: `
           <p class="kicker">YAML library</p>
           <h1>Scenario editor</h1>
-          <p class="lede">Edit a scenario on disk. Saves write through to <code>scenarios/</code> on this machine.</p>
+          <p class="lede">Edits save straight to the <code>scenarios/</code> directory on this machine.</p>
           <div class="two align-start">
-            <section class="panel"><div class="scenario-list">${links || '<div class="empty">No YAML files.</div>'}</div></section>
             <section class="panel">
+              <div class="panel-hd"><h2>On disk</h2><span class="kicker">${files.length} ${files.length === 1 ? 'file' : 'files'}</span></div>
+              <div class="scenario-list">${links || '<div class="empty">No YAML files.</div>'}</div>
+            </section>
+            <section class="panel">
+              <div class="panel-hd"><h2>${esc(yamlName(text) || current || 'Source')}</h2><span class="kicker">${esc(current ?? '')}</span></div>
               <form class="stack-form" method="post" action="/dashboard/scenarios">
                 <input type="hidden" name="id" value="${esc(current ?? '')}" />
-                <label>Source<textarea name="source">${esc(text)}</textarea></label>
+                <label class="sr-only" for="scenario-source">Source</label>
+                <textarea id="scenario-source" name="source" class="scenario-source">${esc(text)}</textarea>
                 <button class="pill" type="submit">Save scenario</button>
               </form>
             </section>
@@ -199,7 +209,18 @@ export async function registerDashboard(app: FastifyInstance, opts: DashboardOpt
     const files = existsSync(scenariosDir)
       ? readdirSync(scenariosDir).filter((f) => f.endsWith('.yaml')).sort()
       : [];
-    const options = files.map((f) => `<option value="${esc(f)}">${esc(f)}</option>`).join('');
+    const options = files.map((f) => {
+      const name = existsSync(join(scenariosDir, f)) ? yamlName(readFileSync(join(scenariosDir, f), 'utf8')) : undefined;
+      return `<option value="${esc(f)}">${esc(name ? `${name} · ${f}` : f)}</option>`;
+    }).join('');
+    const recent = listRuns(runsDir)
+      .slice(0, 5)
+      .map((r) => `<tr>${''}
+        <td><a href="${esc(r.href)}">${esc(r.title)}</a></td>
+        <td>${esc(fmtRate(r.passRate))}</td>
+        <td>${esc(fmtBerlin(r.generatedAt) || '—')}</td>
+      </tr>`)
+      .join('');
     reply.type('text/html').send(
       view(req, {
         title: 'Call my agent',
@@ -207,26 +228,43 @@ export async function registerDashboard(app: FastifyInstance, opts: DashboardOpt
         body: `
           <p class="kicker">Outbound lab</p>
           <h1>Call my agent</h1>
-          <p class="lede">Runs a local suite row against the mock or demo target. Hosted telephony still needs a funded Twilio account on this instance.</p>
-          <section class="panel">
-            <form class="stack-form" method="post" action="/dashboard/call-my-agent">
-              <label>Scenario <select name="scenario">${options}</select></label>
-              <label>Target
-                <select name="target">
-                  <option value="mock">mock (honest Harbour Leaf)</option>
-                  <option value="mock:buggy-refund">mock:buggy-refund</option>
-                  <option value="demo">demo WebSocket agent</option>
-                </select>
-              </label>
-              <label>Judge
-                <select name="judge">
-                  <option value="mock">mock</option>
-                  <option value="auto">auto (Ollama if present)</option>
-                </select>
-              </label>
-              <button class="pill" type="submit">Call my agent</button>
-            </form>
-          </section>`,
+          <p class="lede">Place a single scenario against the mock or a demo target. Hosted telephony still needs a funded Twilio account on this instance.</p>
+          <div class="two align-start cma-grid">
+            <section class="panel">
+              <div class="panel-hd"><h2>New call</h2></div>
+              <form class="stack-form" method="post" action="/dashboard/call-my-agent">
+                <label>Scenario <select name="scenario">${options}</select></label>
+                <label>Target
+                  <select name="target">
+                    <option value="mock">mock (honest Harbour Leaf)</option>
+                    <option value="mock:buggy-refund">mock:buggy-refund</option>
+                    <option value="demo">demo WebSocket agent</option>
+                  </select>
+                </label>
+                <label>Judge
+                  <select name="judge">
+                    <option value="mock">mock</option>
+                    <option value="auto">auto (Ollama if present)</option>
+                  </select>
+                </label>
+                <button class="pill" type="submit">Call my agent</button>
+              </form>
+            </section>
+            <section class="panel">
+              <div class="panel-hd"><h2>How this works</h2></div>
+              <div class="panel-bd cma-help">
+                <p>The lab dials the target, transcribes both sides, and scores the call against the scenario’s success and policy checks.</p>
+                <ul>
+                  <li><strong>mock</strong> is the honest Harbour Leaf fixture — no API keys, $0.</li>
+                  <li><strong>mock:buggy-refund</strong> fails refund policy on purpose, for a known-red report.</li>
+                  <li><strong>demo</strong> talks to a local WebSocket agent if one is running.</li>
+                </ul>
+                <p>Each call is written under <code>runs/</code> and appears in History.</p>
+              </div>
+              ${recent ? `<div class="panel-hd tight"><h2>Recent runs</h2><a class="kicker" href="/dashboard/runs">View all</a></div>
+              <table class="grid compact"><thead><tr><th>Run</th><th>Pass rate</th><th>When</th></tr></thead><tbody>${recent}</tbody></table>` : ''}
+            </section>
+          </div>`,
       }),
     );
   });
