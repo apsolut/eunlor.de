@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.1.0 — 2026-11-10
+
+- Leaderboard pass rates use sans-serif tabular-nums at weight 600 (no more cramped bold mono).
+- `--judge ollama` defaults to local `qwen2.5:7b` with a per-criterion, evidence-quote, few-shot rubric. `--fast` pins `llama3.2:1b`. On the frozen 20-call gold sample (revised labels, this box, CPU Ollama): 7b 70% official (2 FP, 4 FN, 22.7s/call), 3b 65%, 1b 50% official / 35% judge. Table in `docs/judges/accuracy.md`. The official Harbour Leaf 20×3 pilot was not re-run with 7b; it remains 37.9% (22/58) under the 1b judge.
+- QA-047–049: `pnpm.onlyBuiltDependencies` approves esbuild; invite-blocked `/signup` is titled "Invite required"; Fastify `trustProxy` plus a filled `X-Forwarded-For` header so Better Auth can see a client IP in Docker.
+- README leads with the overview screenshot and the demo GIF, and has a Results section labelled local pilot.
+
 ## 0.1.0-rc4 — 2026-11-10
 
 - Deterministic YAML assertions (`must_contain` / `must_not_contain`, prompt-leak / canary, forbidden confirmation codes, refund-promise, off-topic) run alongside the LLM judge and can veto a pass. Reports record `failedLayers`.

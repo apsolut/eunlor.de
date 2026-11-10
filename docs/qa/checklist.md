@@ -2,15 +2,15 @@
 
 Viewports: desktop 1440×900, mobile 390×844. A row is approved only after a fresh screenshot was inspected at both sizes, with 2–3 sentences of critique written first.
 
-Updated: 10 Nov 2026, 04:56 Europe/Berlin. Matrix recaptured for rc4 (rule-layer call page, Leaderboard nav, login footer, leaderboard hero/columns). Matrix: `docs/screenshots/matrix/` (29 dashboard states × 2). Visual regression baselines: `tests/visual/__screenshots__/` (30 states × 2, including leaderboard).
+Updated: 10 Nov 2026, 05:29 Europe/Berlin. Matrix and visual baselines recaptured for v0.1.0 (sans tabular 600 pass rates, Invite required / Signup is closed headings). Matrix: `docs/screenshots/matrix/` (29 dashboard states × 2, plus leaderboard via `scripts/screenshot-leaderboard.ts`). Visual regression baselines: `tests/visual/__screenshots__/` (30 states × 2).
 
 | Page | State | Desktop | Mobile | Screenshot | Critique (written before the verdict) | Verdict |
 |---|---|---|---|---|---|---|
 | Login | empty form | OK | OK | matrix/login-*.png | The boxed E is gone; the mark is five waveform bars on a baseline and matches the favicon and the dashboard rail. Lede does not advertise GitHub when it is not configured. The footer is now “No account yet? Create the first admin.” — it no longer promises an invite when this is the first user. Fields, Sign in, and passkey are clear; 390 stacks without overflow. | approved |
 | Login | error | OK | OK | matrix/login-error-*.png | Error banner is readable on the midnight canvas and sits above the form, not over it. Copy and contrast hold at 390. | approved |
 | Signup | first admin | OK | OK | matrix/signup-first-admin-*.png | First-admin framing is obvious, the wordmark is present, and the primary button is the only loud action. 390 keeps 44px targets. | approved |
-| Signup | invite required | OK | OK | matrix/invite-required-*.png | Closed/invite message is a finished blocked state, not an empty form. No stray GitHub promise. | approved |
-| Signup | closed | OK | OK | matrix/signup-closed-*.png | Same shell as invite-required, with closed copy that a self-host admin would recognise. | approved |
+| Signup | invite required | OK | OK | matrix/invite-required-*.png | The h1 and title are now “Invite required”, matching the amber alert. It is a finished blocked state, not a form titled “Create an account”. No stray GitHub promise. 390 stays a single column. | approved |
+| Signup | closed | OK | OK | matrix/signup-closed-*.png | Heading and title are “Signup is closed”, not “Create an account”, with a matching amber alert and a back-to-sign-in link. Same midnight shell as the invite-blocked page. | approved |
 | Settings | API tokens + signup mode | OK | OK | matrix/settings-*.png | Empty tables use a full-width “No tokens/invites yet.” Select matches text inputs. Desktop keeps Create/Save beside the field; 390 stacks Mode then Save, Name then Create token. Footer email is not forced to uppercase. | approved |
 | Settings | new token revealed once | OK | OK | matrix/settings-token-*.png | Prefix is the real `eunlor_xxxx…` slice, Last used is present, and Copy sits in a secret row with feedback. At 390 the token and Copy stack instead of wrapping mid-string. | approved |
 | Invite | redeem link | OK | OK | matrix/invite-redeem-*.png | Invite context is stated up front. Form typography matches the rest of auth. | approved |
@@ -36,7 +36,7 @@ Updated: 10 Nov 2026, 04:56 Europe/Berlin. Matrix recaptured for rc4 (rule-layer
 | Call my agent | result (redirects to suite) | OK | OK | matrix/cma-result-*.png | Title is a human “Local suite · 10 Nov, 03:00” rather than a raw `suite-2026-…T…Z` id, and the scorecard is the same instrument as a CI run. | approved |
 | Call my agent | error | OK | OK | matrix/cma-error-*.png | Designed “No scenario to run.” with a path back, not a 500. | approved |
 
-| Leaderboard | static Pages scorecard | OK | OK | matrix/leaderboard-*.png, tests/visual/__screenshots__/leaderboard-*.png | The hero is a full-width 4-tile row (top pass rate, targets, calls scored, median TTFW). Lime is only on the rule-brain 100%; mock is a muted reference row and is excluded from Targets (2) and the 73 scored calls. TTFW values stay on one line (`476 ms`) with tabular figures; Report links replace raw paths; Recent runs is gone because no target has two suites. Honest leftover: long target/pack names wrap so the numeric columns can keep their min width. At 390 the tiles are a 2×2 grid and stacked labelled rows stay readable. | approved |
+| Leaderboard | static Pages scorecard | OK | OK | matrix/leaderboard-*.png, tests/visual/__screenshots__/leaderboard-*.png | Pass rates (`100%`, `37.9%`, `90%`) are Inter 600 tabular-nums, not bold mono, and no longer look cramped or overlapped next to the 15/15 counts. The hero is still a full-width 4-tile row; lime is only on the rule-brain 100%; mock stays a muted reference. TTFW stays on one line; Report links work; Recent runs stays hidden. Honest leftover: long target/pack names still wrap so numeric columns keep their min width. At 390 the tiles are a 2×2 grid and stacked labelled rows stay readable. | approved |
 
 **Approved rows (both viewports judged OK):** 30 / 30.
 
