@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { createSttProvider } from '../src/stt/index.js';
 import { whisperCppAvailable } from '../src/stt/whisper-cpp.js';
 import { shouldCloseUtterance, sliceConcat } from '../src/stt/whisper-cpp.js';
-import { chunkMulawFrames } from '../src/telephony/twilio.js';
+import { chunkMulawFrames, startOutboundCall } from '../src/telephony/twilio.js';
 import { isSelfCallRefusal, isPlusOneBlocked } from '../src/run/twilio-live.js';
 import { twilioPath, isTwilioMediaPath } from '../src/auth/routes.js';
 
@@ -55,6 +55,31 @@ describe('Twilio helpers', () => {
   it('detects Twilio 21216 +1 blocks', () => {
     expect(isPlusOneBlocked('Twilio Calls API 400 (21216): Account not allowed to call +15551234567')).toBe(true);
     expect(isPlusOneBlocked('some other error')).toBe(false);
+  });
+
+  it('sends TimeLimit on outbound calls when requested', async () => {
+    const seen: { url?: string; body?: string } = {};
+    const fetchImpl = (async (url: string, init?: RequestInit) => {
+      seen.url = String(url);
+      seen.body = String(init?.body ?? '');
+      return new Response(JSON.stringify({ sid: 'CA' + 'a'.repeat(32), status: 'queued', to: '+15551234567', from: '+15550001111' }), {
+        status: 201,
+        headers: { 'content-type': 'application/json' },
+      });
+    }) as typeof fetch;
+    const result = await startOutboundCall(
+      { accountSid: 'AC' + 'b'.repeat(32), authToken: 'token', fromNumber: '+15550001111', publicBaseUrl: 'https://example.test' },
+      { to: '+15551234567', callId: 'cid-1', timeLimitSec: 60 },
+      fetchImpl,
+    );
+    expect(result.status).toBe('queued');
+    expect(seen.body).toContain('TimeLimit=60');
+    expect(seen.body).toContain('To=%2B15551234567');
+    expect(seen.body).toContain('StatusCallbackEvent=initiated');
+    expect(seen.body).toContain('StatusCallbackEvent=completed');
+    expect(seen.body).not.toContain('initiated+ringing');
+    expect(seen.url).toContain('/Calls.json');
+    expect(seen.url).not.toContain('token');
   });
 
   it('recognises inbound Twilio paths', () => {

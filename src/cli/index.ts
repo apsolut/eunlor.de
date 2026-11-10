@@ -35,6 +35,7 @@ program
   .option('--host <host>', 'Bind host', process.env.HOST ?? '0.0.0.0')
   .option('--duration <ms>', 'Mock stream duration cap in ms', '3000')
   .option('--timeout <ms>', 'Max live call duration in ms', '90000')
+  .option('--time-limit <sec>', 'Twilio TimeLimit in seconds (hard cap on the live call)')
   .option('--scenario <path>', 'Scenario YAML for the live caller persona', 'scenarios/01-book-table.yaml')
   .option('--judge <judge>', 'mock | ollama | auto (live calls)', 'auto')
   .option('--brain <brain>', 'Inbound Harbour Leaf brain: rule | ollama', 'ollama')
@@ -45,6 +46,7 @@ program
     host: string;
     duration: string;
     timeout?: string;
+    timeLimit?: string;
     scenario?: string;
     judge?: string;
     brain?: string;
@@ -85,6 +87,10 @@ program
       const dest = to ?? process.env.EUNLOR_DEFAULT_TO ?? '';
       const judge = opts.judge === 'ollama' || opts.judge === 'auto' || opts.judge === 'mock' ? opts.judge : 'auto';
       const brain = opts.brain === 'rule' ? 'rule' : 'ollama';
+      const from = (process.env.TWILIO_FROM_NUMBER ?? '').replace(/\s/g, '');
+      const selfTest = Boolean(from) && dest.replace(/\s/g, '') === from;
+      const timeoutMs = Number(opts.timeout ?? 90_000);
+      const timeLimitSec = opts.timeLimit ? Number(opts.timeLimit) : Math.ceil(timeoutMs / 1000);
       const { runTwilioLiveCall } = await import('../run/twilio-live.js');
       const result = await runTwilioLiveCall({
         to: dest,
@@ -92,9 +98,12 @@ program
         scenarioPath: opts.scenario,
         host: opts.host === '0.0.0.0' ? '127.0.0.1' : opts.host,
         port,
-        timeoutMs: Number(opts.timeout ?? 90_000),
+        timeoutMs,
+        timeLimitSec,
         harbourLeafBrain: brain,
-        phoneNumberSid: process.env.TWILIO_PHONE_NUMBER_SID,
+        spawnHarbourLeaf: selfTest,
+        inboundBot: selfTest,
+        phoneNumberSid: selfTest ? process.env.TWILIO_PHONE_NUMBER_SID : undefined,
         judge,
       });
       console.log(`[eunlor] live call connected=${result.connected} status=${result.status} callId=${result.callId}`);

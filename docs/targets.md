@@ -22,6 +22,10 @@ To put the local Harbour Leaf bot on your Twilio number and call it from Eunlor 
 
 The inbound bot greets, transcribes the caller with whisper.cpp, asks Harbour Leaf (Ollama or the rule brain), and speaks the reply with Kokoro. The evaluator records the callee audio, the live dashboard at `/dashboard/live`, and a scorecard under `runs/`.
 
+`eunlor call` also accepts `--time-limit <sec>` (Twilio `TimeLimit`, a hard cap on the PSTN call). When the destination is not your own Twilio number, the inbound Harbour Leaf webhook is left untouched.
+
+The public tunnel must actually serve TwiML and the Media Streams WebSocket. If Twilio logs **11200** (HTTP retrieval failure) or the tunnel returns **530**, the call may still be placed and then drop in a few seconds with no transcript. On networks that block UDP 7844, start Cloudflare with `cloudflared tunnel --url http://127.0.0.1:8080 --protocol http2`. Do not commit the tunnel URL.
+
 If Twilio returns **21216** (`Account not allowed to call`), the call never leaves the API and is not billed. For accounts created outside the US or Canada on or after 8 October 2025, an approved *Business* Primary Customer Profile in [Trust Hub](https://console.twilio.com/us1/account/trust-hub/customer-profiles) is required to place outbound +1 calls; an Individual profile is not enough. See [error 21216](https://www.twilio.com/docs/errors/21216) and [Requirements for calling US and Canada numbers](https://help.twilio.com/articles/42720101060379).
 
 

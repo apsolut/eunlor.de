@@ -34,6 +34,10 @@ export interface TwilioLiveOptions {
   port?: number;
   runsDir?: string;
   timeoutMs?: number;
+  /** Twilio TimeLimit in seconds. Defaults to ceil(timeoutMs/1000). */
+  timeLimitSec?: number;
+  /** Attach the inbound Harbour Leaf phone bot (self-test only). */
+  inboundBot?: boolean;
   harbourLeafUrl?: string;
   harbourLeafBrain?: 'rule' | 'ollama';
   harbourLeafModel?: string;
@@ -91,7 +95,8 @@ export async function runTwilioLiveCall(opts: TwilioLiveOptions): Promise<Twilio
   const config = loadTwilioConfig(envForTwilio);
 
   let leaf: ChildProcess | undefined;
-  if (opts.spawnHarbourLeaf !== false) {
+  const selfTest = Boolean(opts.inboundBot ?? opts.phoneNumberSid ?? opts.spawnHarbourLeaf);
+  if (selfTest) {
     leaf = await spawnHarbourLeaf({
       url: harbourLeafUrl,
       brain: opts.harbourLeafBrain ?? 'ollama',
@@ -128,6 +133,7 @@ export async function runTwilioLiveCall(opts: TwilioLiveOptions): Promise<Twilio
   let selfCallRefused = false;
   let refusalMessage: string | undefined;
   try {
+    const wantInbound = Boolean(opts.inboundBot ?? opts.phoneNumberSid);
     server = await startServer({
       host,
       port,
@@ -135,13 +141,14 @@ export async function runTwilioLiveCall(opts: TwilioLiveOptions): Promise<Twilio
       sttProvider: stt,
       publicBaseUrl,
       silenceMs: 30_000,
-      inboundBot: { harbourLeafUrl },
+      inboundBot: wantInbound ? { harbourLeafUrl } : undefined,
     });
 
     opts.onReady?.({ server, callId, publicBaseUrl });
 
+    const timeLimitSec = opts.timeLimitSec ?? Math.max(1, Math.ceil(timeoutMs / 1000));
     try {
-      placed = await startOutboundCall(config, { to: opts.to, callId });
+      placed = await startOutboundCall(config, { to: opts.to, callId, timeLimitSec });
       console.log(`[twilio-live] placed call status=${placed.status} sid-set=${Boolean(placed.sid)}`);
     } catch (err) {
       const message = err instanceof Error ? err.message : String(err);
@@ -290,7 +297,7 @@ export async function runTwilioLiveCall(opts: TwilioLiveOptions): Promise<Twilio
   } catch (err) {
     if (placed?.sid) await hangupCall(config, placed.sid).catch(() => undefined);
     await clearWebhook();
-    if (server) await server.close().catch(() => undefined);
+    if (server) await closeServerSoon(server);
     if (leaf && leaf.pid) leaf.kill('SIGTERM');
     throw err;
   }
@@ -371,11 +378,16 @@ async function waitForFinalized(session: CallSession, timeoutMs: number): Promis
   while (Date.now() - start < timeoutMs) {
     if (session.endedBy && !session.finalizing) return;
     if (session.finalizing) {
-      await session.finalizing;
+      const leftover = Math.max(0, timeoutMs - (Date.now() - start));
+      await Promise.race([session.finalizing, sleep(leftover)]);
       return;
     }
     await sleep(100);
   }
+}
+
+async function closeServerSoon(server: { close: () => Promise<void> }, ms = 5_000): Promise<void> {
+  await Promise.race([server.close().catch(() => undefined), sleep(ms)]);
 }
 
 function toLines(events: TranscriptEvent[]): TranscriptLine[] {
@@ -424,7 +436,7 @@ async function finalize(opts: {
     }
   }
 
-  await opts.server.close().catch(() => undefined);
+  await closeServerSoon(opts.server);
   if (opts.leaf && opts.leaf.pid) {
     opts.leaf.kill('SIGTERM');
   }

@@ -6,6 +6,7 @@
 - Inbound Harbour Leaf phone bot on `POST /inbound/twiml` / `WS /inbound/media-stream` so a single Twilio number can be the target of a self-test call.
 - `createSttProvider({ mock: false })` uses whisper.cpp (or Moonshine) instead of the Deepgram stub when no Deepgram key is set.
 - Twilio signature checks run even when dashboard auth is off, and POST signatures are verified after the form body is parsed. Doctor reports `TWILIO_FROM_NUMBER` and `PUBLIC_BASE_URL`.
+- Live calls send Twilio `TimeLimit`, emit status callbacks as repeated events (avoids 21626), and only attach the inbound Harbour Leaf webhook on a self-test to the account number.
 
 ## 0.1.1 — 2026-11-10
 

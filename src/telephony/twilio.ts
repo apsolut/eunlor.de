@@ -15,6 +15,8 @@ export interface OutboundCallParams {
   callId: string;
   /** Optional status callback path (appended to publicBaseUrl) */
   statusCallbackPath?: string;
+  /** Hard cap on call length, in seconds (Twilio TimeLimit). */
+  timeLimitSec?: number;
 }
 
 export interface OutboundCallResult {
@@ -93,9 +95,15 @@ export async function startOutboundCall(
     Url: twimlUrl,
     Method: 'POST',
     StatusCallback: statusCallback,
-    StatusCallbackEvent: 'initiated ringing answered completed',
     StatusCallbackMethod: 'POST',
   });
+  // Repeated keys — a single space-separated value is rejected as 21626.
+  for (const event of ['initiated', 'ringing', 'answered', 'completed']) {
+    body.append('StatusCallbackEvent', event);
+  }
+  if (params.timeLimitSec != null && params.timeLimitSec > 0) {
+    body.set('TimeLimit', String(Math.floor(params.timeLimitSec)));
+  }
 
   const auth = Buffer.from(`${config.accountSid}:${config.authToken}`).toString('base64');
   const url = `https://api.twilio.com/2010-04-01/Accounts/${config.accountSid}/Calls.json`;
