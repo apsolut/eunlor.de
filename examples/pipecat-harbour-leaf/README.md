@@ -39,8 +39,8 @@ pnpm exec tsx src/cli/index.ts run \
   --suite scenarios/ \
   --target pipecat \
   --judge ollama \
-  --label 'Pipecat Harbour Leaf (Ollama llama3.2:1b pilot)' \
-  --target-name 'Pipecat Harbour Leaf (Ollama llama3.2:1b)'
+  --label 'Core 20' \
+  --target-name 'Harbour Leaf (llama3.2:1b brain)'
 ```
 
 Bare `ws://` URLs are treated as the Pipecat JSON dialect. The in-process Harbour Leaf

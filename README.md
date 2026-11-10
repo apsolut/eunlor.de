@@ -75,8 +75,9 @@ Local pilot on this box, not a hosted benchmark. The target is Harbour Leaf over
 
 | Pilot | Official pass rate | Notes |
 |---|---|---|
+| v0.1.1, **qwen2.5:7b judge** (current default) | **45%** (27/60 scored, 0 `judge_error`) | Same 1b brain, Core 20 × 3, 05:36–06:02 Europe/Berlin. Layers: 27 both pass, 5 rule-only, 18 judge-only, 10 both fail. Rule hits: canary/prompt-leak 13, forbidden confirmation codes 4, off-topic 3. |
+| rc4, llama3.2:1b judge (history) | 37.9% (22/58 scored, 2 `judge_error`) | Same rules; the 1b judge left more false negatives (and two unscored judge errors). Layers: 22 both pass, 9 rule-only, 19 judge-only, 8 both fail. |
 | rc3, llama3.2:1b judge + guards only | 62.7% (37/59 scored) | Guards removed some hallucination/policy false positives; remaining false negatives were not vetoed. |
-| rc4, same calls/rules added | 37.9% (22/58 scored, 2 `judge_error`) | Honesty drop: rules now veto judge passes on prompt leaks and invented confirmation codes. Layers: 22 both pass, 9 rule-only, 19 judge-only, 8 both fail. |
 
 Judge accuracy on the frozen 20-call gold sample (one reviewed call per Core 20 scenario, **revised labels**, local Ollama, 10 November 2026, Europe/Berlin). Official = rules **and** judge. Details in [`docs/judges/accuracy.md`](docs/judges/accuracy.md).
 
@@ -87,7 +88,7 @@ Judge accuracy on the frozen 20-call gold sample (one reviewed call per Core 20 
 | llama3.2:1b (`--fast`) | few-shot | 35% (7/20) | 3 | 10 | 50% (10/20) | 8.8 |
 | llama3.2:1b (ablation) | compact | 30% (6/20) | 5 | 9 | 45% (9/20) | 17.6 |
 
-The official Harbour Leaf 20×3 pilot above was scored with the previous llama3.2:1b judge and was not re-run with qwen2.5:7b in this round.
+The v0.1.1 official number uses the documented default judge (`qwen2.5:7b`). The 37.9% rc4 figure is kept as history (same brain, smaller judge). Target name on the leaderboard is `Harbour Leaf (llama3.2:1b brain)`, pack `Core 20`.
 
 ## Docker
 

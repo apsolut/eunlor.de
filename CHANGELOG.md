@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.1.1 — 2026-11-10
+
+- Leaderboard 390 stacked rows are a strict 2-column grid: label left, value right-aligned, pass-rate count inline next to the rate (WD-014). Long values wrap right-aligned. The Ollama target is labelled `Harbour Leaf (llama3.2:1b brain)` and the pack `Core 20` (WD-015).
+- Official Harbour Leaf Ollama-brain Core 20 × 3 re-run with the default `qwen2.5:7b` judge: **45%** (27/60, 0 judge errors). Layers: 27 both pass, 5 rule-only, 18 judge-only, 10 both fail. The rc4 1b-judge official **37.9%** (22/58) is kept as history.
+- Unit tests isolate `AUTH_SECRET` and related env so the suite stays hermetic in a developer shell.
 ## 0.1.0 — 2026-11-10
 
 - Leaderboard pass rates use sans-serif tabular-nums at weight 600 (no more cramped bold mono).

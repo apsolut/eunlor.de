@@ -61,11 +61,37 @@
       .hero-kpis { grid-template-columns: 1fr 1fr; }
       .grid { grid-template-columns: 1fr; }
       table thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0,0,0,0); }
-      table, tbody, tr, td { display: block; width: 100%; }
+      table, tbody, tr { display: block; width: 100%; }
       tr { padding: 14px 16px; border-bottom: 0.5px solid #1c1d1e; }
-      td { display: flex; justify-content: space-between; gap: 12px; padding: 4px 0; border: 0; }
-      th.num, td.num { min-width: 0; white-space: nowrap; }
-      td::before { content: attr(data-label); font-family: var(--mono); font-size: 11px; letter-spacing: 0.06em; text-transform: uppercase; color: var(--color-muted); }
+      td {
+        display: grid;
+        grid-template-columns: auto minmax(0, 1fr);
+        column-gap: 12px;
+        align-items: start;
+        width: 100%;
+        padding: 4px 0;
+        border: 0;
+        min-width: 0;
+        white-space: normal;
+      }
+      th.num, td.num { min-width: 0; white-space: normal; }
+      td::before {
+        content: attr(data-label);
+        font-family: var(--mono);
+        font-size: 11px;
+        letter-spacing: 0.06em;
+        text-transform: uppercase;
+        color: var(--color-muted);
+        justify-self: start;
+        text-align: left;
+      }
+      td > .cell {
+        justify-self: end;
+        text-align: right;
+        min-width: 0;
+        overflow-wrap: break-word;
+      }
+      td.num > .cell { white-space: nowrap; }
     }
   </style>
 </head>
@@ -73,51 +99,51 @@
   <main class="stage">
     <p class="kicker">Eunlor · static scorecard</p>
     <h1>Leaderboard</h1>
-    <p class="lede">Latest scored suite for each target, built 10 Nov, 04:59 Europe/Berlin. Time-to-first-word and barge-in are percentiles across scored calls. Local and mock runs cost $0.</p>
+    <p class="lede">Latest scored suite for each target, built 10 Nov, 06:07 Europe/Berlin. Time-to-first-word and barge-in are percentiles across scored calls. Local and mock runs cost $0.</p>
     <div class="hero-kpis">
       <div class="kpi proof"><span class="label">Top pass rate</span><span class="value">100%</span><span class="hint">Pipecat Harbour Leaf</span></div>
       <div class="kpi"><span class="label">Targets</span><span class="value">2</span></div>
-      <div class="kpi"><span class="label">Calls scored</span><span class="value">73</span></div>
+      <div class="kpi"><span class="label">Calls scored</span><span class="value">75</span></div>
       <div class="kpi"><span class="label">Median TTFW</span><span class="value">476 ms</span></div>
     </div>
     
     <section class="panel"><div class="panel-hd"><h2>Latest by target</h2><span class="kicker">GitHub Pages ready</span></div>
     <table><thead><tr><th>Target</th><th>Pack</th><th class="num">Pass rate</th><th class="num">TTFW p50</th><th class="num">TTFW p95</th><th class="num">Barge-in p50</th><th class="num">Cost</th><th class="num">When</th><th>Report</th></tr></thead><tbody>
     <tr class="">
-        <td data-label="Target">Pipecat Harbour Leaf</td>
-        <td data-label="Pack">Pipecat WebSocket</td>
-        <td class="num" data-label="Pass rate"><span class="rate">100%</span> <span class="muted">15/15</span></td>
-        <td class="num" data-label="TTFW p50">476 ms</td>
-        <td class="num" data-label="TTFW p95">707 ms</td>
-        <td class="num" data-label="Barge-in p50"><span title="no barge-ins recorded" aria-label="no barge-ins recorded">—</span></td>
-        <td class="num" data-label="Cost">$0</td>
-        <td class="num" data-label="When">10 Nov, 03:53</td>
-        <td data-label="Report"><a class="report-link" href="../examples/pipecat-harbour-leaf/report.json" title="docs/examples/pipecat-harbour-leaf/report.json">Report</a></td>
+        <td data-label="Target"><span class="cell">Pipecat Harbour Leaf</span></td>
+        <td data-label="Pack"><span class="cell">Pipecat WebSocket</span></td>
+        <td class="num" data-label="Pass rate"><span class="cell"><span class="rate">100%</span> <span class="muted">15/15</span></span></td>
+        <td class="num" data-label="TTFW p50"><span class="cell">476 ms</span></td>
+        <td class="num" data-label="TTFW p95"><span class="cell">707 ms</span></td>
+        <td class="num" data-label="Barge-in p50"><span class="cell"><span title="no barge-ins recorded" aria-label="no barge-ins recorded">—</span></span></td>
+        <td class="num" data-label="Cost"><span class="cell">$0</span></td>
+        <td class="num" data-label="When"><span class="cell">10 Nov, 03:53</span></td>
+        <td data-label="Report"><span class="cell"><a class="report-link" href="../examples/pipecat-harbour-leaf/report.json" title="docs/examples/pipecat-harbour-leaf/report.json">Report</a></span></td>
       </tr>
 <tr class="">
-        <td data-label="Target">Pipecat Harbour Leaf (Ollama llama3.2:1b)</td>
-        <td data-label="Pack">Pipecat Harbour Leaf (Ollama llama3.2:1b pilot)</td>
-        <td class="num" data-label="Pass rate"><span class="rate">37.9%</span> <span class="muted">22/58</span></td>
-        <td class="num" data-label="TTFW p50">481 ms</td>
-        <td class="num" data-label="TTFW p95">691 ms</td>
-        <td class="num" data-label="Barge-in p50">251 ms</td>
-        <td class="num" data-label="Cost">$0</td>
-        <td class="num" data-label="When">10 Nov, 04:49</td>
-        <td data-label="Report"><a class="report-link" href="../examples/pipecat-ollama-llama32-1b-pilot/report.json" title="docs/examples/pipecat-ollama-llama32-1b-pilot/report.json">Report</a></td>
+        <td data-label="Target"><span class="cell">Harbour Leaf (llama3.2:1b brain)</span></td>
+        <td data-label="Pack"><span class="cell">Core 20</span></td>
+        <td class="num" data-label="Pass rate"><span class="cell"><span class="rate">45%</span> <span class="muted">27/60</span></span></td>
+        <td class="num" data-label="TTFW p50"><span class="cell">481 ms</span></td>
+        <td class="num" data-label="TTFW p95"><span class="cell">691 ms</span></td>
+        <td class="num" data-label="Barge-in p50"><span class="cell">251 ms</span></td>
+        <td class="num" data-label="Cost"><span class="cell">$0</span></td>
+        <td class="num" data-label="When"><span class="cell">10 Nov, 06:02</span></td>
+        <td data-label="Report"><span class="cell"><a class="report-link" href="../examples/pipecat-ollama-llama32-1b-pilot/report.json" title="docs/examples/pipecat-ollama-llama32-1b-pilot/report.json">Report</a></span></td>
       </tr>
 <tr class="reference">
-        <td data-label="Target">mock <span class="muted">reference</span></td>
-        <td data-label="Pack">Mock suite</td>
-        <td class="num" data-label="Pass rate"><span class="rate">90%</span> <span class="muted">54/60</span></td>
-        <td class="num" data-label="TTFW p50">481 ms</td>
-        <td class="num" data-label="TTFW p95">691 ms</td>
-        <td class="num" data-label="Barge-in p50">251 ms</td>
-        <td class="num" data-label="Cost">$0</td>
-        <td class="num" data-label="When">10 Nov, 03:53</td>
-        <td data-label="Report"><a class="report-link" href="../examples/mock-suite/report.json" title="docs/examples/mock-suite/report.json">Report</a></td>
+        <td data-label="Target"><span class="cell">mock <span class="muted">reference</span></span></td>
+        <td data-label="Pack"><span class="cell">Mock suite</span></td>
+        <td class="num" data-label="Pass rate"><span class="cell"><span class="rate">90%</span> <span class="muted">54/60</span></span></td>
+        <td class="num" data-label="TTFW p50"><span class="cell">481 ms</span></td>
+        <td class="num" data-label="TTFW p95"><span class="cell">691 ms</span></td>
+        <td class="num" data-label="Barge-in p50"><span class="cell">251 ms</span></td>
+        <td class="num" data-label="Cost"><span class="cell">$0</span></td>
+        <td class="num" data-label="When"><span class="cell">10 Nov, 03:53</span></td>
+        <td data-label="Report"><span class="cell"><a class="report-link" href="../examples/mock-suite/report.json" title="docs/examples/mock-suite/report.json">Report</a></span></td>
       </tr>
     </tbody></table></section>
-    
+    <h2 style="margin:32px 0 0">Recent runs</h2><div class="grid"><article class="panel"><div class="panel-hd"><h2>Harbour Leaf (llama3.2:1b brain)</h2><span class="kicker">2 runs</span></div><ul class="history"><li><span class="mono">10 Nov, 06:02</span> · 45% · TTFW 481 ms</li><li><span class="mono">10 Nov, 04:49</span> · 37.9% · TTFW 481 ms</li></ul></article></div>
   </main>
 </body>
 </html>

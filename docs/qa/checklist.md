@@ -2,7 +2,7 @@
 
 Viewports: desktop 1440×900, mobile 390×844. A row is approved only after a fresh screenshot was inspected at both sizes, with 2–3 sentences of critique written first.
 
-Updated: 10 Nov 2026, 05:29 Europe/Berlin. Matrix and visual baselines recaptured for v0.1.0 (sans tabular 600 pass rates, Invite required / Signup is closed headings). Matrix: `docs/screenshots/matrix/` (29 dashboard states × 2, plus leaderboard via `scripts/screenshot-leaderboard.ts`). Visual regression baselines: `tests/visual/__screenshots__/` (30 states × 2).
+Updated: 10 Nov 2026, 06:09 Europe/Berlin. Matrix and visual baselines recaptured for v0.1.1 (WD-014 2-col stacked rows, WD-015 short Ollama names, official 45% 7b-judge row). Matrix: `docs/screenshots/matrix/`. Visual regression baselines: `tests/visual/__screenshots__/`.
 
 | Page | State | Desktop | Mobile | Screenshot | Critique (written before the verdict) | Verdict |
 |---|---|---|---|---|---|---|
@@ -36,7 +36,7 @@ Updated: 10 Nov 2026, 05:29 Europe/Berlin. Matrix and visual baselines recapture
 | Call my agent | result (redirects to suite) | OK | OK | matrix/cma-result-*.png | Title is a human “Local suite · 10 Nov, 03:00” rather than a raw `suite-2026-…T…Z` id, and the scorecard is the same instrument as a CI run. | approved |
 | Call my agent | error | OK | OK | matrix/cma-error-*.png | Designed “No scenario to run.” with a path back, not a 500. | approved |
 
-| Leaderboard | static Pages scorecard | OK | OK | matrix/leaderboard-*.png, tests/visual/__screenshots__/leaderboard-*.png | Pass rates (`100%`, `37.9%`, `90%`) are Inter 600 tabular-nums, not bold mono, and no longer look cramped or overlapped next to the 15/15 counts. The hero is still a full-width 4-tile row; lime is only on the rule-brain 100%; mock stays a muted reference. TTFW stays on one line; Report links work; Recent runs stays hidden. Honest leftover: long target/pack names still wrap so numeric columns keep their min width. At 390 the tiles are a 2×2 grid and stacked labelled rows stay readable. | approved |
+| Leaderboard | static Pages scorecard | OK | OK | matrix/leaderboard-*.png, tests/visual/__screenshots__/leaderboard-*.png | At 390 every stacked row is label-left / value-right: `100% 15/15`, `45% 27/60`, and `90% 54/60` stay together on the right; `mock` and `reference` share one cell; the Ollama target wraps right-aligned as `Harbour Leaf (llama3.2:1b brain)` with pack `Core 20`. Desktop 1440 still uses Inter 600 tabular pass rates, lime only on the 15-call rule-brain 100%, muted mock reference, and Recent runs (45% then 37.9% history). Honest leftover: the hero still says Targets 2 while the table has 3 rows because mock is a reference (WD-017). | approved |
 
 **Approved rows (both viewports judged OK):** 30 / 30.
 
