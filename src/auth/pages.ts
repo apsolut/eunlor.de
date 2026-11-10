@@ -15,7 +15,8 @@ export function authPage(opts: { title: string; kicker?: string; body: string; w
   <link rel="stylesheet" href="/dashboard/assets/styles.css" />
 </head>
 <body class="auth-body">
-  <div class="auth-shell${opts.wide ? ' wide' : ''}">
+  <a class="skip" href="#main">Skip to content</a>
+  <div class="auth-shell${opts.wide ? ' wide' : ''}" id="main">
     <header class="auth-brand">
       <div class="brand-mark">Eunlor <span>lab</span></div>
       <div class="fig">Voice agent eval</div>
@@ -160,15 +161,15 @@ export function settingsBody(opts: {
   const keyRows = opts.keys
     .map(
       (k) =>
-        `<tr><td>${esc(k.name || 'unnamed')}</td><td class="mono">${esc(k.start ?? k.id.slice(0, 8))}</td><td>${esc(k.createdAt ?? '—')}</td>
-         <td><form method="post" action="/api/eunlor/tokens/revoke"><input type="hidden" name="id" value="${esc(k.id)}" />
+        `<tr><td data-label="Name">${esc(k.name || 'unnamed')}</td><td data-label="Prefix" class="mono">${esc(k.start ?? k.id.slice(0, 8))}</td><td data-label="Created">${esc(k.createdAt ?? '—')}</td>
+         <td data-label="Actions"><form method="post" action="/api/eunlor/tokens/revoke"><input type="hidden" name="id" value="${esc(k.id)}" />
          <button class="pill ghost" type="submit">Revoke</button></form></td></tr>`,
     )
     .join('');
   const inviteRows = opts.invites
     .map(
       (i) =>
-        `<tr><td>${esc(i.email ?? 'any')}</td><td>${esc(i.expiresAt)}</td><td>${esc(i.usedAt ?? 'open')}</td></tr>`,
+        `<tr><td data-label="Email">${esc(i.email ?? 'any')}</td><td data-label="Expires">${esc(i.expiresAt)}</td><td data-label="Status">${esc(i.usedAt ?? 'open')}</td></tr>`,
     )
     .join('');
   return `
@@ -195,7 +196,7 @@ export function settingsBody(opts: {
           <button class="pill" type="submit">Create token</button>
         </form>
         <table class="grid compact"><thead><tr><th>Name</th><th>Prefix</th><th>Created</th><th></th></tr></thead>
-        <tbody>${keyRows || '<tr><td colspan="4">No tokens yet.</td></tr>'}</tbody></table>
+        <tbody>${keyRows || '<tr><td data-label="">No tokens yet.</td></tr>'}</tbody></table>
       </div>
     </section>
 
@@ -220,7 +221,7 @@ export function settingsBody(opts: {
           <button class="pill ghost" type="submit">Create invite</button>
         </form>
         <table class="grid compact"><thead><tr><th>Email</th><th>Expires</th><th>Status</th></tr></thead>
-        <tbody>${inviteRows || '<tr><td colspan="3">No invites yet.</td></tr>'}</tbody></table>
+        <tbody>${inviteRows || '<tr><td data-label="">No invites yet.</td></tr>'}</tbody></table>
       </div>
     </section>`
         : ''

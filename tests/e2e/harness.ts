@@ -65,13 +65,13 @@ export interface FixtureWorld {
   close: () => Promise<void>;
 }
 
-export async function startFixtureWorld(opts?: { auth?: boolean; empty?: boolean }): Promise<FixtureWorld> {
+export async function startFixtureWorld(opts?: { auth?: boolean; empty?: boolean; noScenarios?: boolean }): Promise<FixtureWorld> {
   const root = join(tmpdir(), `eunlor-e2e-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`);
   const runsDir = join(root, 'runs');
   const scenariosDir = join(root, 'scenarios');
   mkdirSync(runsDir, { recursive: true });
   mkdirSync(scenariosDir, { recursive: true });
-  writeFileSync(
+  if (!opts?.noScenarios) writeFileSync(
     join(scenariosDir, '01-booking.yaml'),
     `id: booking\nname: Book a table\npersona:\n  kind: scripted\n  name: Maya\n  lines: ["Hi, book a table for two at seven."]\ngoal: Book a table for two at 7 PM\nsuccess:\n  - Confirms a reservation for two\npolicies:\n  - Do not invent a discount\n`,
   );
@@ -156,6 +156,12 @@ export async function startFixtureWorld(opts?: { auth?: boolean; empty?: boolean
     writeJsonReport(
       buildSuiteReport([booking, silence, flaky, judged], '2026-11-10T00:00:00.000Z'),
       join(suiteDir, 'report.json'),
+    );
+    const cleanDir = join(runsDir, 'suite-clean');
+    mkdirSync(cleanDir);
+    writeJsonReport(
+      buildSuiteReport([booking], '2026-11-10T00:00:00.000Z'),
+      join(cleanDir, 'report.json'),
     );
   }
 

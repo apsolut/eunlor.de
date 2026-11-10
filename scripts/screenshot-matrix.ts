@@ -2,8 +2,9 @@
 /**
  * Capture every dashboard/auth page state at 1440 and 390 for visual QA.
  */
-import { mkdirSync, writeFileSync, existsSync } from 'node:fs';
+import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import type { Page } from 'playwright-core';
 import { startFixtureWorld, withBrowser } from '../tests/e2e/harness.js';
 
 const outDir = join(process.cwd(), 'docs', 'screenshots', 'matrix');
@@ -11,10 +12,10 @@ mkdirSync(outDir, { recursive: true });
 
 const shots: string[] = [];
 
-async function shot(page: import('playwright-core').Page, name: string) {
+async function shot(page: Page, name: string) {
   for (const width of [1440, 390] as const) {
     await page.setViewportSize({ width, height: width === 1440 ? 900 : 844 });
-    await page.waitForTimeout(150);
+    await page.waitForTimeout(200);
     const file = join(outDir, `${name}-${width}.png`);
     await page.screenshot({ path: file, fullPage: true });
     shots.push(file);
@@ -38,6 +39,9 @@ async function main() {
       await page.goto(`${base}/dashboard/runs/suite-fixture?filter=flaky`, { waitUntil: 'domcontentloaded' });
       await shot(page, 'suite-flaky');
 
+      await page.goto(`${base}/dashboard/runs/suite-clean?filter=failed`, { waitUntil: 'domcontentloaded' });
+      await shot(page, 'suite-empty-filter');
+
       await page.goto(`${base}/dashboard/calls/call-pass?suite=suite-fixture`, { waitUntil: 'domcontentloaded' });
       await shot(page, 'call-passed');
 
@@ -51,7 +55,44 @@ async function main() {
       await shot(page, 'call-missing');
 
       await page.goto(`${base}/dashboard/live`, { waitUntil: 'domcontentloaded' });
+      await page.waitForTimeout(300);
       await shot(page, 'live-idle');
+
+      const now = new Date().toISOString();
+      populated.server.emitTranscript({
+        callId: 'live-demo',
+        t_ms: 200,
+        speaker: 'caller',
+        text: 'Hello from Eunlor. I would like to book a table for two at seven.',
+        isFinal: true,
+        ts: now,
+      });
+      populated.server.emitTranscript({
+        callId: 'live-demo',
+        t_ms: 900,
+        speaker: 'bot',
+        text: "You're booked for 2 at 7 PM. Confirmation BOOK-1001.",
+        isFinal: true,
+        ts: now,
+      });
+      await page.waitForFunction(() => (document.getElementById('log')?.textContent ?? '').includes('booked'), {
+        timeout: 8_000,
+      });
+      await shot(page, 'live-in-progress');
+
+      await page.evaluate(() => {
+        (window as unknown as { __liveShowError?: () => void }).__liveShowError?.();
+      });
+      await page.waitForFunction(() => (document.getElementById('live-status')?.textContent ?? '').includes('Disconnected'), {
+        timeout: 5_000,
+      });
+      await shot(page, 'live-error');
+
+      await page.goto(`${base}/dashboard/call-my-agent`, { waitUntil: 'domcontentloaded' });
+      await shot(page, 'cma-form');
+
+      await Promise.all([page.waitForNavigation({ timeout: 60_000 }), page.click('button[type=submit]')]);
+      await shot(page, 'cma-result');
 
       await page.goto(`${base}/dashboard/scenarios`, { waitUntil: 'domcontentloaded' });
       await shot(page, 'scenarios-populated');
@@ -59,12 +100,6 @@ async function main() {
       await page.fill('textarea[name=source]', 'not: valid: yaml: [');
       await Promise.all([page.waitForNavigation(), page.click('button[type=submit]')]);
       await shot(page, 'scenarios-invalid');
-
-      await page.goto(`${base}/dashboard/call-my-agent`, { waitUntil: 'domcontentloaded' });
-      await shot(page, 'cma-form');
-
-      await Promise.all([page.waitForNavigation({ timeout: 60_000 }), page.click('button[type=submit]')]);
-      await shot(page, 'cma-result');
     });
   } finally {
     await populated.close();
@@ -75,18 +110,25 @@ async function main() {
     await withBrowser(async (page) => {
       await page.goto(`${empty.server.url}/dashboard`, { waitUntil: 'domcontentloaded' });
       await shot(page, 'runs-empty');
-      await page.goto(`${empty.server.url}/dashboard/call-my-agent`, { waitUntil: 'domcontentloaded' });
-      await page.click('button[type=submit]');
-      await page.waitForTimeout(300);
-      await shot(page, 'cma-error');
     });
   } finally {
     await empty.close();
   }
 
-  const auth = await startFixtureWorld({ auth: true, empty: true });
+  const noScenario = await startFixtureWorld({ empty: true, noScenarios: true });
   try {
     await withBrowser(async (page) => {
+      await page.goto(`${noScenario.server.url}/dashboard/call-my-agent`, { waitUntil: 'domcontentloaded' });
+      await Promise.all([page.waitForNavigation(), page.click('button[type=submit]')]);
+      await shot(page, 'cma-error');
+    });
+  } finally {
+    await noScenario.close();
+  }
+
+  const auth = await startFixtureWorld({ auth: true, empty: true });
+  try {
+    await withBrowser(async (page, browser) => {
       const base = auth.server.url;
       await page.goto(`${base}/login`, { waitUntil: 'domcontentloaded' });
       await shot(page, 'login');
@@ -109,33 +151,44 @@ async function main() {
       await page.fill('input[name=name]', 'ci-token');
       await page.click('form[action="/api/eunlor/tokens"] button[type=submit]');
       await page.waitForURL(/settings/, { timeout: 10_000 });
+      await page.waitForSelector('.auth-secret, h1');
       await shot(page, 'settings-token');
 
+      await page.waitForSelector('form[action="/api/eunlor/invites"]');
+      await page.click('form[action="/api/eunlor/invites"] button[type=submit]');
+      await page.waitForURL(/invite=/, { timeout: 10_000 });
+      const inviteLink = await page.locator('.auth-secret .secret').first().textContent();
+      if (!inviteLink) throw new Error('expected invite link on settings');
+      const inviteUrl = inviteLink.trim().startsWith('http') ? inviteLink.trim() : `${base}${inviteLink.trim()}`;
+
+      const redeem = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+      const redeemPage = await redeem.newPage();
+      await redeemPage.goto(inviteUrl, { waitUntil: 'domcontentloaded' });
+      await shot(redeemPage, 'invite-redeem');
+      await redeem.close();
+
+      await page.waitForSelector('select[name=mode]', { timeout: 10_000 });
       await page.selectOption('select[name=mode]', 'closed');
       await page.click('form[action="/api/eunlor/signup-mode"] button[type=submit]');
       await page.waitForTimeout(400);
 
-      const ctx = await page.context().browser()?.newContext({ viewport: { width: 1440, height: 900 } });
-      if (ctx) {
-        const p2 = await ctx.newPage();
-        await p2.goto(`${base}/signup`, { waitUntil: 'domcontentloaded' });
-        for (const width of [1440, 390] as const) {
-          await p2.setViewportSize({ width, height: width === 1440 ? 900 : 844 });
-          await p2.waitForTimeout(150);
-          const file = join(outDir, `signup-closed-${width}.png`);
-          await p2.screenshot({ path: file, fullPage: true });
-          shots.push(file);
-        }
-        await p2.goto(`${base}/signup?invite=`, { waitUntil: 'domcontentloaded' });
-        for (const width of [1440, 390] as const) {
-          await p2.setViewportSize({ width, height: width === 1440 ? 900 : 844 });
-          await p2.waitForTimeout(150);
-          const file = join(outDir, `invite-required-${width}.png`);
-          await p2.screenshot({ path: file, fullPage: true });
-          shots.push(file);
-        }
-        await ctx.close();
-      }
+      const closed = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+      const closedPage = await closed.newPage();
+      await closedPage.goto(`${base}/signup`, { waitUntil: 'domcontentloaded' });
+      await shot(closedPage, 'signup-closed');
+      await closed.close();
+
+      await page.goto(`${base}/dashboard/settings`, { waitUntil: 'domcontentloaded' });
+      await page.waitForSelector('select[name=mode]', { timeout: 10_000 });
+      await page.selectOption('select[name=mode]', 'invite');
+      await page.click('form[action="/api/eunlor/signup-mode"] button[type=submit]');
+      await page.waitForTimeout(400);
+
+      const required = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+      const requiredPage = await required.newPage();
+      await requiredPage.goto(`${base}/signup`, { waitUntil: 'domcontentloaded' });
+      await shot(requiredPage, 'invite-required');
+      await required.close();
     });
   } finally {
     await auth.close();

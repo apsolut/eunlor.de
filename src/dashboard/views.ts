@@ -6,7 +6,7 @@ import type { CallOutcome } from '../run/outcome.js';
 import type { ScenarioResult } from '../run/scenario-runner.js';
 import type { CallView } from './data.js';
 import { suiteLatency, topFailures } from './data.js';
-import { esc, fmtMs, fmtRate } from './html.js';
+import { esc, fmtMs, fmtRate, td } from './html.js';
 
 export function statusBadge(r: { passRate: number | null; failed: number; status?: string }): string {
   if (r.status === 'judge_error') return `<span class="badge harness">judge error</span>`;
@@ -76,7 +76,7 @@ export function renderSuiteBody(id: string, report: SuiteReport, filter: 'all' |
 
   const groups = shown.map((s) => scenarioGroup(id, s)).join('');
   const filters = `
-    <div class="filters" role="tablist">
+    <div class="filters">
       ${filterLink(id, 'all', filter)} ${filterLink(id, 'failed', filter)} ${filterLink(id, 'flaky', filter)}
       <span class="kicker">${shown.length} of ${report.scenarios.length} scenarios</span>
     </div>`;
@@ -119,12 +119,12 @@ function scenarioGroup(suiteId: string, s: ScenarioResult): string {
 
 function callRow(suiteId: string, c: CallOutcome): string {
   return `<tr>
-    <td><a href="/dashboard/calls/${encodeURIComponent(c.callId)}?suite=${encodeURIComponent(suiteId)}">run ${c.runIndex} · ${esc(c.callId.slice(0, 8))}</a></td>
-    <td><span class="badge ${esc(c.verdict)}">${esc(labelVerdict(c.verdict))}</span></td>
-    <td>${esc(fmtMs(c.durationMs))}</td>
-    <td>${esc(fmtMs(c.latency?.ttfwMs))}</td>
-    <td>${esc(fmtMs(c.latency?.bargeInMs))}</td>
-    <td>${esc(c.failure?.message ?? 'ok')}</td>
+    ${td('Run', `<a href="/dashboard/calls/${encodeURIComponent(c.callId)}?suite=${encodeURIComponent(suiteId)}">run ${c.runIndex} · ${esc(c.callId)}</a>`)}
+    ${td('Verdict', `<span class="badge ${esc(c.verdict)}">${esc(labelVerdict(c.verdict))}</span>`)}
+    ${td('Duration', esc(fmtMs(c.durationMs)))}
+    ${td('Agent TTFW', esc(fmtMs(c.latency?.ttfwMs)))}
+    ${td('Barge-in', esc(fmtMs(c.latency?.bargeInMs)))}
+    ${td('Detail', esc(c.failure?.message ?? 'ok'))}
   </tr>`;
 }
 
@@ -178,7 +178,7 @@ export function renderCallBody(id: string, call: CallView): string {
             <section class="panel call-audio">
               <div class="panel-hd"><h2>Audio</h2><span class="kicker">inbound</span></div>
               <div class="panel-bd">
-                ${call.wavHref ? `<audio controls src="${esc(call.wavHref)}"></audio>` : `<p class="lede">No WAV captured for this row (text suite). Timings below are simulated.</p>`}
+                ${call.wavHref ? `<audio controls src="${esc(call.wavHref)}" aria-label="Inbound call recording"></audio>` : `<p class="lede">No WAV captured for this row (text suite). Timings below are simulated.</p>`}
                 <div class="timeline" aria-hidden="true">${segs}</div>
                 <div class="tl-legend">
                   <span><i class="caller"></i>Caller</span>

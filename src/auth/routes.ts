@@ -48,6 +48,9 @@ export async function resolveUser(
 export function bearerToken(req: FastifyRequest): string | undefined {
   const header = req.headers.authorization;
   if (header?.toLowerCase().startsWith('bearer ')) return header.slice(7).trim();
+  const path = req.url.split('?')[0] ?? '';
+  // Never treat ?token= on HTML pages as an API key (settings reveals a new PAT via query).
+  if (path.startsWith('/dashboard') || path === '/login' || path === '/signup' || path === '/invite') return undefined;
   const q = req.query as Record<string, string | undefined>;
   return q.token || q.access_token;
 }
@@ -76,6 +79,21 @@ function isPublicPath(url: string): boolean {
     path === '/media-stream' ||
     path === '/favicon.ico'
   );
+}
+
+function formatShortDate(value: string | Date): string {
+  const dt = value instanceof Date ? value : new Date(value);
+  if (Number.isNaN(dt.getTime())) return String(value);
+  const parts = new Intl.DateTimeFormat('en-GB', {
+    timeZone: 'Europe/Berlin',
+    year: 'numeric',
+    month: 'short',
+    day: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+    hour12: false,
+  }).format(dt);
+  return `${parts} Berlin`;
 }
 
 export function twilioPath(url: string): boolean {
@@ -254,7 +272,7 @@ export async function registerAuth(app: FastifyInstance, runtime: AuthRuntime, o
         id: k.id,
         name: k.name ?? 'unnamed',
         start: k.start ?? k.prefix,
-        createdAt: k.createdAt ? String(k.createdAt) : undefined,
+        createdAt: k.createdAt ? formatShortDate(k.createdAt) : undefined,
       }));
     } catch {
       keys = [];
@@ -274,7 +292,7 @@ export async function registerAuth(app: FastifyInstance, runtime: AuthRuntime, o
           admin: isAdmin,
           keys,
           invites: isAdmin ? runtime.listInvites() : [],
-          newToken: q.token,
+          newToken: q.newToken,
           newInvite: q.invite,
           error: q.error,
           github,
@@ -296,7 +314,7 @@ export async function registerAuth(app: FastifyInstance, runtime: AuthRuntime, o
       });
       const token = (created as { key?: string }).key;
       if (wantsHtml(req) || String(req.headers['content-type'] ?? '').includes('form')) {
-        return reply.redirect(`/dashboard/settings?token=${encodeURIComponent(token ?? '')}`);
+        return reply.redirect(`/dashboard/settings?newToken=${encodeURIComponent(token ?? '')}`);
       }
       return reply.send({ token, id: (created as { id?: string }).id, name: formName });
     } catch (err) {

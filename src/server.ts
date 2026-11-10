@@ -30,6 +30,7 @@ export interface EunlorServer {
   mediaHandler: MediaStreamHandler;
   close: () => Promise<void>;
   onTranscript: (cb: (ev: TranscriptEvent) => void) => () => void;
+  emitTranscript: (ev: TranscriptEvent) => void;
 }
 
 /**
@@ -85,14 +86,16 @@ export async function startServer(opts: ServerOptions): Promise<EunlorServer> {
     tryWire();
   };
 
+  function publishTranscript(ev: TranscriptEvent): void {
+    for (const cb of transcriptListeners) cb(ev);
+    const payload = JSON.stringify(ev);
+    for (const sock of liveSockets) {
+      if (sock.readyState === sock.OPEN) sock.send(payload);
+    }
+  }
+
   function wireSink(sink: TranscriptSink): void {
-    sink.on('transcript', (ev: TranscriptEvent) => {
-      for (const cb of transcriptListeners) cb(ev);
-      const payload = JSON.stringify(ev);
-      for (const sock of liveSockets) {
-        if (sock.readyState === sock.OPEN) sock.send(payload);
-      }
-    });
+    sink.on('transcript', (ev: TranscriptEvent) => publishTranscript(ev));
   }
 
   app.get('/health', async () => ({ ok: true, stt: opts.sttProvider.name }));
@@ -168,6 +171,7 @@ export async function startServer(opts: ServerOptions): Promise<EunlorServer> {
       transcriptListeners.add(cb);
       return () => transcriptListeners.delete(cb);
     },
+    emitTranscript: publishTranscript,
   };
 }
 

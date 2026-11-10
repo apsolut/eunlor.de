@@ -3,7 +3,7 @@ import { createReadStream, existsSync, readFileSync, readdirSync, writeFileSync 
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { listRuns, loadSuiteRun, loadCall } from './data.js';
-import { page, esc, fmtRate } from './html.js';
+import { page, esc, fmtRate, td } from './html.js';
 import { renderSuiteBody, renderCallBody, statusBadge } from './views.js';
 import { loadSuite } from '../scenario/load.js';
 
@@ -51,12 +51,12 @@ export async function registerDashboard(app: FastifyInstance, opts: DashboardOpt
     const rows = runs
       .map(
         (r) => `<tr>
-          <td><a href="${esc(r.href)}">${esc(r.title)}</a></td>
-          <td>${esc(r.kind)}</td>
-          <td>${esc(fmtRate(r.passRate))}</td>
-          <td>${r.calls}</td>
-          <td>${statusBadge(r)}</td>
-          <td>${esc(r.generatedAt || '—')}</td>
+          ${td('Run', `<a href="${esc(r.href)}">${esc(r.title)}</a>`)}
+          ${td('Kind', esc(r.kind))}
+          ${td('Pass rate', esc(fmtRate(r.passRate)))}
+          ${td('Calls', String(r.calls))}
+          ${td('Status', statusBadge(r))}
+          ${td('Generated', esc(r.generatedAt || '—'))}
         </tr>`,
       )
       .join('');
@@ -97,7 +97,14 @@ export async function registerDashboard(app: FastifyInstance, opts: DashboardOpt
     const suite = (req.query as { suite?: string }).suite;
     const call = loadCall(runsDir, id, suite);
     if (!call) {
-      reply.code(404).type('text/html').send(view(req, { title: 'Missing call', nav: 'runs', body: `<h1>Call not found</h1>` }));
+      reply.code(404).type('text/html').send(view(req, {
+        title: 'Missing call',
+        nav: 'runs',
+        body: `<p class="kicker">Call inspection</p>
+          <h1>Call not found</h1>
+          <p class="lede">No call with this id is stored under the runs directory.</p>
+          <p class="auth-foot"><a href="/dashboard">Back to runs</a></p>`,
+      }));
       return;
     }
     reply.type('text/html').send(view(req, { title: `Call ${id}`, nav: 'runs', body: renderCallBody(id, call) }));
@@ -124,20 +131,38 @@ export async function registerDashboard(app: FastifyInstance, opts: DashboardOpt
         title: 'Live call',
         nav: 'live',
         body: `
-          <p class="kicker"><span class="pulse"></span>SSE /transcripts</p>
+          <p class="kicker" id="live-status"><span class="pulse" aria-hidden="true"></span>SSE /transcripts</p>
           <h1>Live call</h1>
           <p class="lede">Transcript events stream here while a call is in progress on this server.</p>
-          <section class="panel"><pre class="live-log" id="log">waiting for events…</pre></section>
+          <section class="panel"><pre class="live-log" id="log" aria-live="polite">waiting for events…</pre></section>
           <script>
             const log = document.getElementById('log');
+            const status = document.getElementById('live-status');
             const src = new EventSource('/transcripts');
+            let opened = false;
+            src.onopen = () => { opened = true; };
             src.addEventListener('transcript', (ev) => {
               const row = JSON.parse(ev.data);
-              log.textContent = (log.textContent === 'waiting for events…' ? '' : log.textContent + '\\n')
+              const idle = log.textContent === 'waiting for events…' || log.classList.contains('is-error');
+              log.classList.remove('is-error');
+              log.textContent = (idle ? '' : log.textContent + '\\n')
                 + row.t_ms + 'ms  ' + row.speaker + '  ' + row.text;
+              status.innerHTML = '<span class="pulse" aria-hidden="true"></span>Call in progress';
+              log.dataset.state = 'live';
               log.scrollTop = log.scrollHeight;
             });
-            src.onerror = () => { /* keep retrying */ };
+            function showDisconnected() {
+              status.textContent = 'Disconnected';
+              log.classList.add('is-error');
+              if (log.dataset.state !== 'live') {
+                log.textContent = 'Disconnected from the live transcript stream. Retrying…';
+              }
+            }
+            src.onerror = () => {
+              if (!opened && src.readyState === EventSource.CONNECTING) return;
+              showDisconnected();
+            };
+            window.__liveShowError = showDisconnected;
           </script>`,
       }),
     );
@@ -247,10 +272,19 @@ export async function registerDashboard(app: FastifyInstance, opts: DashboardOpt
       ? body.scenario
       : files[0];
     if (!chosen) {
-      reply.code(400).send('no scenario');
+      reply.code(400).type('text/html').send(view(req, {
+        title: 'Call failed',
+        nav: 'call',
+        body: `<p class="kicker">Outbound lab</p>
+          <h1>Call failed</h1>
+          <p class="lede">Nothing was placed because this instance has no scenario files.</p>
+          <p class="auth-error" role="alert">No scenario to run.</p>
+          <p class="auth-foot"><a href="/dashboard/call-my-agent">Back to Call my agent</a></p>`,
+      }));
       return;
     }
     const file = join(scenariosDir, chosen);
+    try {
     const result = await runSuite({
       suitePath: file,
       target: body.target ?? 'mock',
@@ -259,6 +293,17 @@ export async function registerDashboard(app: FastifyInstance, opts: DashboardOpt
     });
     const suiteId = result.outDir.split(/[/\\]/).pop()!;
     reply.redirect(`/dashboard/runs/${encodeURIComponent(suiteId)}`);
+    } catch (err) {
+      reply.code(400).type('text/html').send(view(req, {
+        title: 'Call failed',
+        nav: 'call',
+        body: `<p class="kicker">Outbound lab</p>
+          <h1>Call failed</h1>
+          <p class="lede">The call did not start. Fix the scenario or target and try again.</p>
+          <p class="auth-error" role="alert">${esc(err)}</p>
+          <p class="auth-foot"><a href="/dashboard/call-my-agent">Back to Call my agent</a></p>`,
+      }));
+    }
   });
 }
 
