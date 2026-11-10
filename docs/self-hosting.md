@@ -1,0 +1,71 @@
+# Self-hosting Eunlor
+
+Eunlor is meant to run on a machine you control. SQLite is the default database. Postgres is optional. Auth is required the moment the process binds a non-loopback address.
+
+## Quick start (localhost, no login)
+
+```bash
+cp .env.example .env
+# Leave AUTH_SECRET empty and bind loopback:
+HOST=127.0.0.1 pnpm exec tsx src/cli/index.ts serve --mock --host 127.0.0.1
+```
+
+Open [http://127.0.0.1:8080/dashboard](http://127.0.0.1:8080/dashboard). Single-user mode with no login is allowed only on `127.0.0.1`, `localhost`, or `::1`. Binding `0.0.0.0` or a public interface without auth refuses to start.
+
+## Production (auth required)
+
+1. Generate a secret and put it in `.env`:
+
+   ```bash
+   openssl rand -base64 32
+   ```
+
+   ```
+   AUTH_SECRET=<that value>
+   EUNLOR_AUTH=on
+   SIGNUP_MODE=invite
+   HOST=0.0.0.0
+   PORT=8080
+   ```
+
+2. Optional: GitHub OAuth (`GITHUB_CLIENT_ID` / `GITHUB_CLIENT_SECRET`) and a Postgres URL (`DATABASE_URL=postgres://...`). If `DATABASE_URL` is unset, Eunlor uses `data/eunlor.sqlite`.
+
+3. Start with Docker and an HTTPS front door:
+
+   ```bash
+   # Edit docker/Caddyfile and replace eunlor.example with your hostname
+   docker compose --profile https up --build
+   ```
+
+   Or, without Caddy, put Eunlor behind any TLS reverse proxy that forwards `Host` and `X-Forwarded-Proto`.
+
+4. Open the login page. The first account becomes the admin. After that, signup follows `SIGNUP_MODE`:
+
+   - `invite` (default) — an admin creates invite links under Settings
+   - `closed` — no further signups
+   - `open` — anyone can register
+
+5. In Settings, create a personal access token for CI. Upload a suite report with:
+
+   ```bash
+   eunlor run --suite scenarios/ --target mock --upload \
+     --api-url https://eunlor.example \
+     --token "$EUNLOR_API_TOKEN"
+   ```
+
+## What is protected
+
+- The dashboard, JSON APIs, SSE `/transcripts`, and the `/live` WebSocket require a session cookie or a Bearer token.
+- Twilio `/twiml`, `/twilio/status`, and `/media-stream` are not session-gated. They are verified with the `X-Twilio-Signature` header and `TWILIO_AUTH_TOKEN`. Unsigned Twilio hooks are accepted only from loopback (local mock).
+
+## Passkeys
+
+Passkeys are enabled through Better Auth. Sign in, then register a passkey under Settings. After that, the login page's "Sign in with a passkey" button talks to `/api/auth`.
+
+## Data
+
+- SQLite file: `data/eunlor.sqlite` (bind-mount `./data` in Compose)
+- Suite reports: `./runs`
+- Scenarios: `./scenarios`
+
+Back those directories up. Rotate `AUTH_SECRET` only if you are ready to invalidate every session; issue new API tokens afterwards.

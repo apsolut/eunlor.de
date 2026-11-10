@@ -7,6 +7,13 @@ services:
       HOST: "0.0.0.0"
       PORT: "8080"
       EUNLOR_MOCK: "1"
+      EUNLOR_AUTH: "on"
+      AUTH_SECRET: "${AUTH_SECRET:?Set AUTH_SECRET in .env}"
+      SIGNUP_MODE: "${SIGNUP_MODE:-invite}"
+      DATABASE_URL: "${DATABASE_URL:-}"
+      GITHUB_CLIENT_ID: "${GITHUB_CLIENT_ID:-}"
+      GITHUB_CLIENT_SECRET: "${GITHUB_CLIENT_SECRET:-}"
+      TWILIO_AUTH_TOKEN: "${TWILIO_AUTH_TOKEN:-}"
       # Uncomment + fill for real calls (after provider research):
       # TWILIO_ACCOUNT_SID: ""
       # TWILIO_AUTH_TOKEN: ""
@@ -15,6 +22,8 @@ services:
       # DEEPGRAM_API_KEY: ""
     volumes:
       - ./runs:/app/runs
+      - ./data:/app/data
+      - ./scenarios:/app/scenarios
     command: ["node", "dist/cli/index.js", "serve", "--mock"]
 
   # Free local mode: `docker compose --profile local up --build`
@@ -46,3 +55,37 @@ services:
 
   # Use the sidecars from the host CLI after scripts/setup-local.sh:
   #   EUNLOR_KOKORO_URL=http://127.0.0.1:8880 EUNLOR_OLLAMA_URL=http://127.0.0.1:11434 pnpm exec tsx src/cli/index.ts call --local
+
+
+  # HTTPS example: `docker compose --profile https up --build`
+  # Put AUTH_SECRET in `.env` and replace eunlor.example in docker/Caddyfile.
+  caddy:
+    profiles: ["https"]
+    image: caddy:2.8-alpine
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./docker/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+      - caddy-config:/config
+    depends_on:
+      - eunlor
+
+  # Optional Postgres: set DATABASE_URL=postgres://eunlor:eunlor@postgres:5432/eunlor
+  postgres:
+    profiles: ["postgres"]
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: eunlor
+      POSTGRES_PASSWORD: eunlor
+      POSTGRES_DB: eunlor
+    volumes:
+      - eunlor-pg:/var/lib/postgresql/data
+    ports:
+      - "5432:5432"
+
+volumes:
+  caddy-data:
+  caddy-config:
+  eunlor-pg:

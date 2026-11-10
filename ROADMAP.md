@@ -39,6 +39,7 @@ These are estimates for a solo launch with no paid promotion.
 - [x] Bot: website widget adapter (fingerprints, a11y + iframes, vision stub) tested on local fixtures only
 - [x] Bot: Vapi, ElevenLabs Agents and Pipecat WebSocket adapters, mock-server unit tests, no keys
 - [x] Bot: GitHub Actions eval workflow (not pushed), JUnit upload, Markdown PR comment, `eunlor gate`
+- [x] Bot: Better Auth (email/password, GitHub, passkeys, personal access tokens), signup modes, localhost-only no-login, Twilio signature on webhooks, Caddy HTTPS compose, `docs/self-hosting.md`
 - [ ] Alek: domains, GitHub org, npm/PyPI, @eunlor, Twilio card, API keys — still blocked on him
 
 ## Week 1: 9 to 15 Nov. The core runs locally with no keys

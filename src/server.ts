@@ -7,6 +7,9 @@ import { MediaStreamHandler } from './telephony/media-stream.js';
 import type { SttProvider, TranscriptEvent } from './stt/types.js';
 import type { TranscriptSink } from './transcript/sink.js';
 import { registerDashboard } from './dashboard/routes.js';
+import formbody from '@fastify/formbody';
+import { authEnabled, assertAuthBind } from './auth/policy.js';
+import type { AuthRuntime } from './auth/instance.js';
 
 export interface ServerOptions {
   host?: string;
@@ -42,8 +45,19 @@ export async function startServer(opts: ServerOptions): Promise<EunlorServer> {
   const runsDir = opts.runsDir ?? join(process.cwd(), 'runs');
   const scenariosDir = opts.scenariosDir ?? join(process.cwd(), 'scenarios');
 
+  assertAuthBind(host);
   const app = Fastify({ logger: false });
   await app.register(websocket);
+  let runtime: AuthRuntime | undefined;
+  const publicBase =
+    (opts.publicBaseUrl ?? process.env.PUBLIC_BASE_URL ?? `http://127.0.0.1:${port || 8080}`).replace(/\/$/, '');
+  if (authEnabled()) {
+    await app.register(formbody);
+    const { createAuthRuntime } = await import('./auth/instance.js');
+    const { registerAuth } = await import('./auth/routes.js');
+    runtime = await createAuthRuntime({ baseURL: publicBase });
+    await registerAuth(app, runtime, { publicBaseUrl: publicBase, bindHost: host, runsDir });
+  }
   await registerDashboard(app, { runsDir, scenariosDir });
 
   const transcriptListeners = new Set<(ev: TranscriptEvent) => void>();
@@ -146,6 +160,7 @@ export async function startServer(opts: ServerOptions): Promise<EunlorServer> {
     mediaHandler,
     close: async () => {
       await app.close();
+      await runtime?.close();
     },
     onTranscript: (cb) => {
       transcriptListeners.add(cb);

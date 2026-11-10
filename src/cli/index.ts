@@ -139,7 +139,10 @@ program
   .option('--target <target>', 'mock, mock:<variant>, demo, demo:<variant>, or ws:// URL', 'mock')
   .option('--judge <judge>', 'mock | ollama | auto', 'mock')
   .option('--runs-dir <dir>', 'Where to write reports', 'runs')
-  .action(async (opts: { suite: string; target: string; judge: string; runsDir: string }) => {
+  .option('--upload', 'Upload the suite report to a running Eunlor server', false)
+  .option('--api-url <url>', 'Base URL for --upload', process.env.EUNLOR_API_URL ?? 'http://127.0.0.1:8080')
+  .option('--token <token>', 'Personal access token for --upload', process.env.EUNLOR_API_TOKEN)
+  .action(async (opts: { suite: string; target: string; judge: string; runsDir: string; upload?: boolean; apiUrl?: string; token?: string }) => {
     const { runSuite } = await import('../run/suite.js');
     const judge = opts.judge === 'ollama' || opts.judge === 'auto' || opts.judge === 'mock' ? opts.judge : 'mock';
     const result = await runSuite({
@@ -153,6 +156,30 @@ program
     console.log(`[eunlor] suite done passRate=${rate} passed=${s.passed} failed=${s.failed} setup=${s.setupErrors} harness=${s.harnessErrors} out=${result.outDir}`);
     if (s.harnessErrors > 0 || (s.passRate !== null && s.passRate < 0 && false)) {
       process.exitCode = 1;
+    }
+    if (opts.upload) {
+      const token = opts.token ?? process.env.EUNLOR_API_TOKEN;
+      if (!token) {
+        console.error('[eunlor] --upload requires --token or EUNLOR_API_TOKEN');
+        process.exitCode = 1;
+        return;
+      }
+      const url = `${(opts.apiUrl ?? 'http://127.0.0.1:8080').replace(/\/$/, '')}/api/runs`;
+      const { readFileSync } = await import('node:fs');
+      const { join } = await import('node:path');
+      const report = JSON.parse(readFileSync(join(result.outDir, 'report.json'), 'utf8'));
+      const res = await fetch(url, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', authorization: `Bearer ${token}` },
+        body: JSON.stringify({ ...report, id: result.outDir.split(/[\\\/]/).pop() }),
+      });
+      if (!res.ok) {
+        console.error(`[eunlor] upload failed ${res.status} ${await res.text()}`);
+        process.exitCode = 1;
+        return;
+      }
+      const body = await res.json() as { id?: string; path?: string };
+      console.log(`[eunlor] uploaded ${body.path ?? body.id}`);
     }
   });
 

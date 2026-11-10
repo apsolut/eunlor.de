@@ -149,6 +149,10 @@ See `.env.example`.
 | **3** | Eval harness: scenario scripts, assertions on transcript, scoring reports |
 | **4** | Docs polish, public release, case study (still ahead) |
 
+## Auth and self-hosting
+
+Single-user mode with no login is allowed only when the server binds loopback (`127.0.0.1`, `localhost`, or `::1`). Binding a public interface without `AUTH_SECRET` refuses to start. See [docs/self-hosting.md](docs/self-hosting.md) for Better Auth (email/password, GitHub, passkeys, personal access tokens), signup modes, Postgres, and the Caddy HTTPS example.
+
 ## License
 
 MIT

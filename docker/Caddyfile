@@ -1,0 +1,5 @@
+# Example HTTPS front door for a self-hosted Eunlor instance.
+# Replace eunlor.example with your hostname and point DNS at this machine.
+eunlor.example {
+	reverse_proxy eunlor:8080
+}

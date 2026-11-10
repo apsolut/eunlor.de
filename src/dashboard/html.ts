@@ -1,4 +1,4 @@
-export function page(opts: { title: string; nav: string; body: string }): string {
+export function page(opts: { title: string; nav: string; body: string; userEmail?: string; authOn?: boolean }): string {
   return `<!doctype html>
 <html lang="en">
 <head>
@@ -22,8 +22,9 @@ export function page(opts: { title: string; nav: string; body: string }): string
         <a href="/dashboard/live" class="${cls(opts.nav === 'live')}">Live call</a>
         <a href="/dashboard/scenarios" class="${cls(opts.nav === 'scenarios')}">Scenarios</a>
         <a href="/dashboard/call-my-agent" class="${cls(opts.nav === 'call')}">Call my agent</a>
+        ${opts.authOn ? `<a href="/dashboard/settings" class="${cls(opts.nav === 'settings')}">Settings</a>` : ''}
       </nav>
-      <div class="rail-foot">Local · $0 mode</div>
+      <div class="rail-foot">${opts.userEmail ? esc(opts.userEmail) : 'Local · $0 mode'}${opts.authOn && opts.userEmail ? ' · <a href="/api/eunlor/logout">Sign out</a>' : ''}</div>
     </aside>
     <main class="stage">${opts.body}</main>
   </div>

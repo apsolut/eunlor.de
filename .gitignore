@@ -16,3 +16,6 @@ tools/ollama/
 tools/ttsvenv/
 tools/bin/
 !docs/examples/**
+data/*.sqlite
+data/*.db
+!data/.gitkeep

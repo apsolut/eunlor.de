@@ -1,4 +1,4 @@
-import type { FastifyInstance } from 'fastify';
+import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { createReadStream, existsSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -8,6 +8,12 @@ import { renderSuiteBody, renderCallBody, statusBadge } from './views.js';
 import { loadSuite } from '../scenario/load.js';
 
 const here = dirname(fileURLToPath(import.meta.url));
+
+function view(req: FastifyRequest, opts: Parameters<typeof page>[0]): string {
+  const user = (req as FastifyRequest & { user?: { email?: string; id?: string } }).user;
+  return page({ ...opts, authOn: Boolean(user), userEmail: user?.email ?? user?.id });
+}
+
 
 export interface DashboardOptions {
   runsDir: string;
@@ -31,7 +37,16 @@ export async function registerDashboard(app: FastifyInstance, opts: DashboardOpt
     reply.type('text/css').send(readStyles());
   });
 
-  app.get('/dashboard', async (_req, reply) => {
+  app.get('/dashboard/assets/auth-client.js', async (_req, reply) => {
+    const pth = join(here, 'auth-client.js');
+    if (!existsSync(pth)) {
+      reply.code(404).send('missing');
+      return;
+    }
+    reply.type('application/javascript').send(readFileSync(pth, 'utf8'));
+  });
+
+  app.get('/dashboard', async (req, reply) => {
     const runs = listRuns(runsDir);
     const rows = runs
       .map(
@@ -46,7 +61,7 @@ export async function registerDashboard(app: FastifyInstance, opts: DashboardOpt
       )
       .join('');
     reply.type('text/html').send(
-      page({
+      view(req, {
         title: 'Runs',
         nav: 'runs',
         body: `
@@ -74,7 +89,7 @@ export async function registerDashboard(app: FastifyInstance, opts: DashboardOpt
     }
     const filterRaw = (req.query as { filter?: string }).filter;
     const filter = filterRaw === 'failed' || filterRaw === 'flaky' ? filterRaw : 'all';
-    reply.type('text/html').send(page({ title: id, nav: 'runs', body: renderSuiteBody(id, report, filter) }));
+    reply.type('text/html').send(view(req, { title: id, nav: 'runs', body: renderSuiteBody(id, report, filter) }));
   });
 
   app.get('/dashboard/calls/:id', async (req, reply) => {
@@ -82,10 +97,10 @@ export async function registerDashboard(app: FastifyInstance, opts: DashboardOpt
     const suite = (req.query as { suite?: string }).suite;
     const call = loadCall(runsDir, id, suite);
     if (!call) {
-      reply.code(404).type('text/html').send(page({ title: 'Missing call', nav: 'runs', body: `<h1>Call not found</h1>` }));
+      reply.code(404).type('text/html').send(view(req, { title: 'Missing call', nav: 'runs', body: `<h1>Call not found</h1>` }));
       return;
     }
-    reply.type('text/html').send(page({ title: `Call ${id}`, nav: 'runs', body: renderCallBody(id, call) }));
+    reply.type('text/html').send(view(req, { title: `Call ${id}`, nav: 'runs', body: renderCallBody(id, call) }));
   });
 
   app.get('/dashboard/media/:callId/:file', async (req, reply) => {
@@ -103,9 +118,9 @@ export async function registerDashboard(app: FastifyInstance, opts: DashboardOpt
     return reply.send(createReadStream(path));
   });
 
-  app.get('/dashboard/live', async (_req, reply) => {
+  app.get('/dashboard/live', async (req, reply) => {
     reply.type('text/html').send(
-      page({
+      view(req, {
         title: 'Live call',
         nav: 'live',
         body: `
@@ -139,7 +154,7 @@ export async function registerDashboard(app: FastifyInstance, opts: DashboardOpt
       .map((f) => `<a class="${f === current ? 'is-active' : ''}" href="/dashboard/scenarios?id=${encodeURIComponent(f)}">${esc(f)}</a>`)
       .join('');
     reply.type('text/html').send(
-      page({
+      view(req, {
         title: 'Scenarios',
         nav: 'scenarios',
         body: `
@@ -172,19 +187,19 @@ export async function registerDashboard(app: FastifyInstance, opts: DashboardOpt
     try {
       loadSuite(join(scenariosDir, id));
     } catch (err) {
-      reply.code(400).type('text/html').send(page({ title: 'Invalid YAML', nav: 'scenarios', body: `<h1>Invalid YAML</h1><p>${esc(err)}</p>` }));
+      reply.code(400).type('text/html').send(view(req, { title: 'Invalid YAML', nav: 'scenarios', body: `<h1>Invalid YAML</h1><p>${esc(err)}</p>` }));
       return;
     }
     reply.redirect(`/dashboard/scenarios?id=${encodeURIComponent(id)}`);
   });
 
-  app.get('/dashboard/call-my-agent', async (_req, reply) => {
+  app.get('/dashboard/call-my-agent', async (req, reply) => {
     const files = existsSync(scenariosDir)
       ? readdirSync(scenariosDir).filter((f) => f.endsWith('.yaml')).sort()
       : [];
     const options = files.map((f) => `<option value="${esc(f)}">${esc(f)}</option>`).join('');
     reply.type('text/html').send(
-      page({
+      view(req, {
         title: 'Call my agent',
         nav: 'call',
         body: `
