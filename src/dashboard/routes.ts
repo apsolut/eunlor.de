@@ -213,9 +213,25 @@ export async function registerDashboard(app: FastifyInstance, opts: DashboardOpt
       const name = existsSync(join(scenariosDir, f)) ? yamlName(readFileSync(join(scenariosDir, f), 'utf8')) : undefined;
       return `<option value="${esc(f)}">${esc(name ? `${name} · ${f}` : f)}</option>`;
     }).join('');
+    const previews: Record<string, { name: string; persona: string; kind: string; goal: string; success: string[]; policies: string[] }> = {};
+    for (const f of files) {
+      try {
+        const spec = loadScenarioSource(readFileSync(join(scenariosDir, f), 'utf8'), f);
+        previews[f] = {
+          name: spec.name,
+          persona: spec.persona.name,
+          kind: spec.persona.kind,
+          goal: spec.goal,
+          success: spec.success ?? [],
+          policies: spec.policies ?? [],
+        };
+      } catch {
+        /* invalid files stay off the preview map */
+      }
+    }
     const recent = listRuns(runsDir)
       .slice(0, 5)
-      .map((r) => `<tr>${''}
+      .map((r) => `<tr>
         <td><a href="${esc(r.href)}">${esc(r.title)}</a></td>
         <td>${esc(fmtRate(r.passRate))}</td>
         <td>${esc(fmtBerlin(r.generatedAt) || '—')}</td>
@@ -230,41 +246,75 @@ export async function registerDashboard(app: FastifyInstance, opts: DashboardOpt
           <h1>Call my agent</h1>
           <p class="lede">Place a single scenario against the mock or a demo target. Hosted telephony still needs a funded Twilio account on this instance.</p>
           <div class="two align-start cma-grid">
-            <section class="panel">
-              <div class="panel-hd"><h2>New call</h2></div>
-              <form class="stack-form" method="post" action="/dashboard/call-my-agent">
-                <label>Scenario <select name="scenario">${options}</select></label>
-                <label>Target
-                  <select name="target">
-                    <option value="mock">mock (honest Harbour Leaf)</option>
-                    <option value="mock:buggy-refund">mock:buggy-refund</option>
-                    <option value="demo">demo WebSocket agent</option>
-                  </select>
-                </label>
-                <label>Judge
-                  <select name="judge">
-                    <option value="mock">mock</option>
-                    <option value="auto">auto (Ollama if present)</option>
-                  </select>
-                </label>
-                <button class="pill" type="submit">Call my agent</button>
-              </form>
-            </section>
-            <section class="panel">
-              <div class="panel-hd"><h2>How this works</h2></div>
-              <div class="panel-bd cma-help">
-                <p>The lab dials the target, transcribes both sides, and scores the call against the scenario’s success and policy checks.</p>
-                <ul>
-                  <li><strong>mock</strong> is the honest Harbour Leaf fixture — no API keys, $0.</li>
-                  <li><strong>mock:buggy-refund</strong> fails refund policy on purpose, for a known-red report.</li>
-                  <li><strong>demo</strong> talks to a local WebSocket agent if one is running.</li>
-                </ul>
-                <p>Each call is written under <code>runs/</code> and appears in History.</p>
-              </div>
-              ${recent ? `<div class="panel-hd tight"><h2>Recent runs</h2><a class="kicker" href="/dashboard/runs">View all</a></div>
-              <table class="grid compact"><thead><tr><th>Run</th><th>Pass rate</th><th>When</th></tr></thead><tbody>${recent}</tbody></table>` : ''}
-            </section>
-          </div>`,
+            <div class="cma-col">
+              <section class="panel">
+                <div class="panel-hd"><h2>New call</h2></div>
+                <form class="stack-form" method="post" action="/dashboard/call-my-agent">
+                  <label>Scenario <select name="scenario" id="cma-scenario">${options}</select></label>
+                  <label>Target
+                    <select name="target">
+                      <option value="mock">mock (honest Harbour Leaf)</option>
+                      <option value="mock:buggy-refund">mock:buggy-refund</option>
+                      <option value="demo">demo WebSocket agent</option>
+                    </select>
+                  </label>
+                  <label>Judge
+                    <select name="judge">
+                      <option value="mock">mock</option>
+                      <option value="auto">auto (Ollama if present)</option>
+                    </select>
+                  </label>
+                  <button class="pill primary cma-submit" type="submit">Call my agent</button>
+                </form>
+              </section>
+              <section class="panel" id="cma-preview">
+                <div class="panel-hd"><h2>Scenario preview</h2><span class="kicker" id="cma-preview-kicker"></span></div>
+                <div class="panel-bd cma-preview" id="cma-preview-body">
+                  <p class="lede">Pick a scenario to see the persona and success checks.</p>
+                </div>
+              </section>
+            </div>
+            <div class="cma-col">
+              <section class="panel">
+                <div class="panel-hd"><h2>How this works</h2></div>
+                <div class="panel-bd cma-help">
+                  <p>The lab dials the target, transcribes both sides, and scores the call against the scenario’s success and policy checks.</p>
+                  <ul>
+                    <li><strong>mock</strong> is the honest Harbour Leaf fixture — no API keys, $0.</li>
+                    <li><strong>mock:buggy-refund</strong> fails refund policy on purpose, for a known-red report.</li>
+                    <li><strong>demo</strong> talks to a local WebSocket agent if one is running.</li>
+                  </ul>
+                  <p>Each call is written under <code>runs/</code> and appears in History.</p>
+                </div>
+              </section>
+              ${recent ? `<section class="panel">
+                <div class="panel-hd"><h2>Recent runs</h2><a class="kicker" href="/dashboard/runs">View all</a></div>
+                <table class="grid compact"><thead><tr><th>Run</th><th>Pass rate</th><th>When</th></tr></thead><tbody>${recent}</tbody></table>
+              </section>` : ''}
+            </div>
+          </div>
+          <script type="application/json" id="cma-previews">${JSON.stringify(previews).replace(/</g, '\\u003c')}</script>
+          <script>
+            (function () {
+              const data = JSON.parse(document.getElementById('cma-previews').textContent || '{}');
+              const select = document.getElementById('cma-scenario');
+              const body = document.getElementById('cma-preview-body');
+              const kicker = document.getElementById('cma-preview-kicker');
+              const esc = (s) => String(s || '').replace(/[&<>"']/g, (c) => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+              const render = () => {
+                const p = data[select && select.value];
+                if (!p) { body.innerHTML = '<p class="lede">No preview for this file.</p>'; if (kicker) kicker.textContent = ''; return; }
+                if (kicker) kicker.textContent = p.kind || '';
+                const goals = (p.success || []).map((g) => '<li>' + esc(g) + '</li>').join('') || '<li>No success checks listed.</li>';
+                const policies = (p.policies || []).map((g) => '<li>' + esc(g) + '</li>').join('');
+                body.innerHTML = '<p class="cma-preview-meta"><span class="meta-k">Persona</span> ' + esc(p.persona) + '</p>'
+                  + '<p class="cma-preview-goal">' + esc(p.goal) + '</p>'
+                  + '<p class="label">Success</p><ul class="cma-checks">' + goals + '</ul>'
+                  + (policies ? '<p class="label">Policies</p><ul class="cma-checks">' + policies + '</ul>' : '');
+              };
+              if (select) { select.addEventListener('change', render); render(); }
+            })();
+          </script>`,
       }),
     );
   });

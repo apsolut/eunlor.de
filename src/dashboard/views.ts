@@ -55,7 +55,7 @@ export function renderSuiteBody(id: string, report: SuiteReport, filter: 'all' |
         <article class="kpi${proof ? ' proof' : ''}">
           <p class="label">Pass rate</p>
           <p class="value">${esc(fmtRate(report.summary.passRate))}</p>
-          <p class="hint">${report.summary.passed} passed · ${report.summary.failed} failed of ${report.summary.scored} scored${report.summary.judgeErrors ? ` · ${plural(report.summary.judgeErrors, 'judge error')}` : ''}${report.summary.calls !== report.summary.scored + report.summary.judgeErrors + report.summary.setupErrors + report.summary.harnessErrors ? ` · ${plural(report.summary.calls, 'call')} total` : ''}</p>
+          <p class="hint">${report.summary.passed}/${report.summary.scored} scored · ${report.summary.failed} failed${report.summary.judgeErrors ? ` · ${plural(report.summary.judgeErrors, 'judge error')}` : ''}</p>
         </article>
         <article class="kpi">
           <p class="label">Top failure</p>
@@ -65,7 +65,7 @@ export function renderSuiteBody(id: string, report: SuiteReport, filter: 'all' |
         <article class="kpi">
           <p class="label">p50 agent TTFW</p>
           <p class="value">${esc(fmtMs(ttfw.p50))}</p>
-          <p class="hint">p95 ${esc(fmtMs(ttfw.p95))} · barge-in p50 ${esc(fmtMs(bargeIn.p50))}</p>
+          <p class="hint">p95 ${esc(fmtMs(ttfw.p95))}${bargeIn.p50 == null ? ' · no barge-ins recorded' : ` · barge-in p50 ${esc(fmtMs(bargeIn.p50))}`}</p>
         </article>
         <article class="kpi">
           <p class="label">Baseline Δ</p>

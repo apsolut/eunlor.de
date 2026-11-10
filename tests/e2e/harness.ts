@@ -249,5 +249,5 @@ export const twoColumnPages: Array<{ name: string; path: string; left: string; r
   { name: 'overview', path: '/dashboard', left: '.overview-grid > .panel:first-child', right: '.overview-grid > .panel:last-child' },
   { name: 'live', path: '/dashboard/live', left: '.live-chat-panel', right: '.live-side', setup: 'live' },
   { name: 'scenarios', path: '/dashboard/scenarios', left: '.two > .panel:first-child', right: '.two > .panel:last-child' },
-  { name: 'cma', path: '/dashboard/call-my-agent', left: '.cma-grid > .panel:first-child', right: '.cma-grid > .panel:last-child' },
+  { name: 'cma', path: '/dashboard/call-my-agent', left: '.cma-grid > .cma-col:first-child', right: '.cma-grid > .cma-col:last-child' },
 ];

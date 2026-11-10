@@ -149,12 +149,14 @@
           </p>
         </div>
         <div class="live-actions">
-          <div>
+          <div class="live-clock-block">
             <p class="live-clock-label">Elapsed</p>
-            <p class="live-clock mono" id="live-timer">00:00</p>
+            <div class="live-actions-row">
+              <p class="live-clock mono" id="live-timer">00:00</p>
+              ${stop}
+              ${report}
+            </div>
           </div>
-          ${stop}
-          ${report}
         </div>
       </div>
       <div class="kpi-row live-kpis">
