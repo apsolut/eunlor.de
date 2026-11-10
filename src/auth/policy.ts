@@ -106,3 +106,29 @@ export function listenErrorMessage(err: unknown, port: number): string {
   }
   return e.message ?? String(err);
 }
+
+/** Strip an IPv4-mapped IPv6 prefix so Better Auth can parse the address. */
+export function normalizeSocketIp(ip: string | undefined | null): string {
+  if (!ip) return '';
+  const trimmed = ip.trim();
+  if (trimmed.startsWith('::ffff:')) return trimmed.slice(7);
+  return trimmed;
+}
+
+/**
+ * Better Auth's rate limiter only reads X-Forwarded-For / configured headers
+ * (not the socket) and warns in production when the header is missing — which
+ * is the default for a published Docker port. Fill the header from the socket
+ * only when it is absent, so a real edge proxy's value is left alone.
+ */
+export function ensureForwardedFor(
+  headers: Record<string, string | string[] | undefined>,
+  socketIp: string | undefined | null,
+): Record<string, string | string[] | undefined> {
+  const existing = headers['x-forwarded-for'];
+  const present = Array.isArray(existing) ? existing[0] : existing;
+  if (present && String(present).trim()) return headers;
+  const ip = normalizeSocketIp(socketIp);
+  if (ip) headers['x-forwarded-for'] = ip;
+  return headers;
+}

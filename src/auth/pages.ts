@@ -2,6 +2,13 @@ import { esc, logoMark } from '../dashboard/html.js';
 import type { SignupMode } from './policy.js';
 import type { InviteRow } from './instance.js';
 
+export function signupPageTitle(opts: { firstUser: boolean; mode: SignupMode; invite?: string }): string {
+  if (opts.firstUser) return 'Create the admin account';
+  if (opts.mode === 'closed') return 'Signup is closed';
+  if (opts.mode === 'invite' && !opts.invite) return 'Invite required';
+  return 'Create an account';
+}
+
 export function authPage(opts: { title: string; kicker?: string; body: string; wide?: boolean }): string {
   return `<!doctype html>
 <html lang="en">

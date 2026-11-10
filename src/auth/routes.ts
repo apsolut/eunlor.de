@@ -3,7 +3,7 @@ import { fromNodeHeaders, toNodeHandler } from 'better-auth/node';
 import { mkdirSync, writeFileSync, existsSync } from 'node:fs';
 import { join } from 'node:path';
 import type { AuthRuntime } from './instance.js';
-import { authPage, loginBody, signupBody, settingsBody } from './pages.js';
+import { authPage, loginBody, signupBody, signupPageTitle, settingsBody } from './pages.js';
 import { twilioSignatureValid } from './twilio-signature.js';
 import { isLoginPath, rateLimit, requestOrigin, originAllowed } from '../security/http.js';
 import { isLoopbackHost, signupStore } from './policy.js';
@@ -246,14 +246,16 @@ export async function registerAuth(app: FastifyInstance, runtime: AuthRuntime, o
 
   app.get('/signup', async (req, reply) => {
     const q = req.query as Record<string, string | undefined>;
+    const firstUser = runtime.userCount() === 0;
+    const mode = runtime.getSignupMode();
     reply.type('text/html').send(
       authPage({
-        title: runtime.userCount() === 0 ? 'Create the admin account' : 'Create an account',
+        title: signupPageTitle({ firstUser, mode, invite: q.invite }),
         kicker: 'Sign up',
         body: signupBody({
           error: q.error,
-          mode: runtime.getSignupMode(),
-          firstUser: runtime.userCount() === 0,
+          mode,
+          firstUser,
           invite: q.invite,
           github,
         }),

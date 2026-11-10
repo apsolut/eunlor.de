@@ -4,7 +4,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { startServer } from '../src/server.js';
 import { createMockProviders } from '../src/providers/index.js';
-import { assertAuthBind, authEnabled, defaultApiUrl, effectiveSignupMode, isLoopbackHost, listenErrorMessage, parseSignupMode, resolvePublicBaseUrl, trustedOrigins } from '../src/auth/policy.js';
+import { assertAuthBind, authEnabled, defaultApiUrl, effectiveSignupMode, ensureForwardedFor, isLoopbackHost, listenErrorMessage, normalizeSocketIp, parseSignupMode, resolvePublicBaseUrl, trustedOrigins } from '../src/auth/policy.js';
+import { signupPageTitle } from '../src/auth/pages.js';
 import { twilioSignatureValid, signTwilioRequest } from '../src/auth/twilio-signature.js';
 
 const prev = { ...process.env };
@@ -249,9 +250,38 @@ describe('signup mode env override across restarts', () => {
       const html = await login.text();
       expect(html).toMatch(/invite-only/i);
       expect(html).not.toMatch(/Create the first admin/);
+      const signupHtml = await (await fetch(`${second.url}/signup`)).text();
+      expect(signupHtml).toMatch(/<title>Invite required · Eunlor<\/title>/);
+      expect(signupHtml).toMatch(/<h1>Invite required<\/h1>/);
+      expect(signupHtml).not.toMatch(/<h1>Create an account<\/h1>/);
     } finally {
       await second.close();
       rmSync(dir, { recursive: true, force: true });
     }
   }, 30_000);
+});
+
+describe('signup page title', () => {
+  it('says Invite required when invite mode has no token', () => {
+    expect(signupPageTitle({ firstUser: false, mode: 'invite' })).toBe('Invite required');
+    expect(signupPageTitle({ firstUser: false, mode: 'invite', invite: 'tok' })).toBe('Create an account');
+    expect(signupPageTitle({ firstUser: true, mode: 'invite' })).toBe('Create the admin account');
+    expect(signupPageTitle({ firstUser: false, mode: 'closed' })).toBe('Signup is closed');
+    expect(signupPageTitle({ firstUser: false, mode: 'open' })).toBe('Create an account');
+  });
+});
+
+describe('ensureForwardedFor', () => {
+  it('fills x-forwarded-for from the socket when the header is missing', () => {
+    const headers: Record<string, string | string[] | undefined> = {};
+    ensureForwardedFor(headers, '::ffff:172.18.0.1');
+    expect(headers['x-forwarded-for']).toBe('172.18.0.1');
+    expect(normalizeSocketIp('::ffff:10.0.0.2')).toBe('10.0.0.2');
+  });
+
+  it('leaves an existing forwarded chain alone', () => {
+    const headers: Record<string, string | string[] | undefined> = { 'x-forwarded-for': '203.0.113.9, 172.18.0.1' };
+    ensureForwardedFor(headers, '127.0.0.1');
+    expect(headers['x-forwarded-for']).toBe('203.0.113.9, 172.18.0.1');
+  });
 });

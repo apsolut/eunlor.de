@@ -106,6 +106,9 @@ export async function createAuthRuntime(opts: CreateAuthOptions = {}): Promise<A
         secure,
         path: '/',
       },
+      ipAddress: {
+        ipAddressHeaders: ['x-forwarded-for', 'x-real-ip'],
+      },
     },
     rateLimit: { enabled: true, window: 60, max: 20 },
     socialProviders: githubId && githubSecret ? { github: { clientId: githubId, clientSecret: githubSecret } } : undefined,

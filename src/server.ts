@@ -9,7 +9,7 @@ import type { SttProvider, TranscriptEvent } from './stt/types.js';
 import type { TranscriptSink } from './transcript/sink.js';
 import { registerDashboard } from './dashboard/routes.js';
 import formbody from '@fastify/formbody';
-import { authEnabled, assertAuthBind, listenErrorMessage, resolvePublicBaseUrl } from './auth/policy.js';
+import { authEnabled, assertAuthBind, ensureForwardedFor, listenErrorMessage, resolvePublicBaseUrl } from './auth/policy.js';
 import type { AuthRuntime } from './auth/instance.js';
 import { LiveHub } from './live/session.js';
 
@@ -52,7 +52,11 @@ export async function startServer(opts: ServerOptions): Promise<EunlorServer> {
   const scenariosDir = opts.scenariosDir ?? join(process.cwd(), 'scenarios');
 
   assertAuthBind(host);
-  const app = Fastify({ logger: false });
+  const app = Fastify({ logger: false, trustProxy: true });
+  app.addHook('onRequest', (req, _reply, done) => {
+    ensureForwardedFor(req.headers as Record<string, string | string[] | undefined>, req.ip ?? req.socket?.remoteAddress);
+    done();
+  });
   await app.register(websocket);
   let runtime: AuthRuntime | undefined;
   const publicBase = resolvePublicBaseUrl(
