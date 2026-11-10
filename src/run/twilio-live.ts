@@ -127,7 +127,10 @@ export async function runTwilioLiveCall(opts: TwilioLiveOptions): Promise<Twilio
   }
 
   const tts = new KokoroTtsProvider({ voice: scenario.persona.voice ?? 'af_heart' });
-  const stt = new WhisperCppSttProvider({ endpointMs: 900, minUtteranceMs: 400 });
+  const language = scenario.persona.language;
+  const stt = new WhisperCppSttProvider({ endpointMs: 900, minUtteranceMs: 400, language });
+  if (language) console.log(`[twilio-live] stt language=${language}`);
+
 
   let placed: { sid: string; status: string } | undefined;
   let selfCallRefused = false;

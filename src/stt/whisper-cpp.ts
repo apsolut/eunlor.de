@@ -22,6 +22,11 @@ export interface WhisperCppOptions {
   endpointMs?: number;
   /** Minimum voiced audio (ms) before an endpointed utterance is sent. Default 400. */
   minUtteranceMs?: number;
+  /**
+   * Spoken language passed to whisper.cpp `-l` (ISO 639-1, or `auto` to detect).
+   * Non-English values prefer a multilingual model over `*.en.bin`.
+   */
+  language?: string;
 }
 
 /** Pure helper for mid-call utterance endpointing (unit-tested). */
@@ -35,7 +40,97 @@ export function shouldCloseUtterance(opts: {
   return opts.speechMs >= opts.minUtteranceMs && opts.silenceMs >= opts.endpointMs;
 }
 
-export function resolveWhisperCpp(opts: WhisperCppOptions = {}): { bin?: string; model?: string } {
+const WHISPER_LANGUAGE_ALIASES: Record<string, string> = {
+  auto: 'auto',
+  detect: 'auto',
+  'auto-detect': 'auto',
+  autodetect: 'auto',
+  german: 'de',
+  deutsch: 'de',
+  deu: 'de',
+  ger: 'de',
+  english: 'en',
+  eng: 'en',
+  french: 'fr',
+  francais: 'fr',
+  français: 'fr',
+  spanish: 'es',
+  espanol: 'es',
+  español: 'es',
+  italian: 'it',
+  dutch: 'nl',
+  portuguese: 'pt',
+};
+
+/** Normalize a scenario / env language to a whisper.cpp `-l` code. */
+export function resolveWhisperLanguage(input?: string | null): string | undefined {
+  if (!input) return undefined;
+  const raw = input.trim().toLowerCase();
+  if (!raw) return undefined;
+  if (WHISPER_LANGUAGE_ALIASES[raw]) return WHISPER_LANGUAGE_ALIASES[raw];
+  const primary = raw.replace(/_/g, '-').split('-')[0] ?? raw;
+  if (WHISPER_LANGUAGE_ALIASES[primary]) return WHISPER_LANGUAGE_ALIASES[primary];
+  if (/^[a-z]{2}$/.test(primary)) return primary;
+  return raw;
+}
+
+export function isEnglishOnlyWhisperModel(modelPath: string): boolean {
+  return /(?:^|[._-])en\.bin$/i.test(modelPath.replace(/\\/g, '/').split('/').pop() ?? modelPath);
+}
+
+export function whisperNeedsMultilingualModel(language?: string | null): boolean {
+  const lang = resolveWhisperLanguage(language);
+  return Boolean(lang && lang !== 'en');
+}
+
+/**
+ * Pick a ggml model path. English-only `*.en.bin` weights cannot transcribe
+ * other languages; when the scenario asks for one, prefer a multilingual file.
+ */
+export function selectWhisperModel(opts: {
+  language?: string | null;
+  explicitModel?: string;
+  multilingualModels: string[];
+  englishModels: string[];
+}): string | undefined {
+  const needsMulti = whisperNeedsMultilingualModel(opts.language);
+  const explicit = opts.explicitModel;
+  if (explicit) {
+    if (needsMulti && isEnglishOnlyWhisperModel(explicit) && opts.multilingualModels[0]) {
+      return opts.multilingualModels[0];
+    }
+    return explicit;
+  }
+  if (needsMulti) return opts.multilingualModels[0] ?? opts.englishModels[0];
+  return opts.englishModels[0] ?? opts.multilingualModels[0];
+}
+
+export function whisperCppTranscribeArgs(opts: {
+  model: string;
+  wavPath: string;
+  outPrefix: string;
+  prompt?: string;
+  language?: string;
+}): string[] {
+  const lang = resolveWhisperLanguage(opts.language);
+  const englishOnly = isEnglishOnlyWhisperModel(opts.model);
+  const effectiveLang = lang ?? (englishOnly ? undefined : 'auto');
+  const args = ['-m', opts.model, '-f', opts.wavPath, '-nt', '-oj', '-of', opts.outPrefix, '--no-prints'];
+  if (effectiveLang) args.push('-l', effectiveLang);
+  if (opts.prompt) args.push('--prompt', opts.prompt);
+  return args;
+}
+
+function existingModel(...parts: string[]): string | undefined {
+  const p = existingRepoPath('models', ...parts);
+  return p && existsSync(p) ? p : undefined;
+}
+
+export function resolveWhisperCpp(opts: WhisperCppOptions = {}): {
+  bin?: string;
+  model?: string;
+  language?: string;
+} {
   const bin = findExecutable([
     opts.bin,
     process.env.EUNLOR_WHISPER_BIN,
@@ -46,13 +141,24 @@ export function resolveWhisperCpp(opts: WhisperCppOptions = {}): { bin?: string;
     'whisper-cpp',
     'whisper.cpp',
   ]);
-  const modelCandidate =
-    opts.model ??
-    process.env.EUNLOR_WHISPER_MODEL ??
-    process.env.WHISPER_CPP_MODEL ??
-    existingRepoPath('models', 'ggml-base.en.bin') ??
-    existingRepoPath('models', 'ggml-tiny.en.bin');
-  return { bin, model: modelCandidate && existsSync(modelCandidate) ? modelCandidate : undefined };
+  const language = resolveWhisperLanguage(
+    opts.language ?? process.env.EUNLOR_WHISPER_LANGUAGE ?? process.env.WHISPER_CPP_LANGUAGE,
+  );
+  const explicit =
+    opts.model ?? process.env.EUNLOR_WHISPER_MODEL ?? process.env.WHISPER_CPP_MODEL;
+  const model = selectWhisperModel({
+    language,
+    explicitModel: explicit && existsSync(explicit) ? explicit : undefined,
+    multilingualModels: [
+      existingModel('ggml-base.bin'),
+      existingModel('ggml-small.bin'),
+      existingModel('ggml-tiny.bin'),
+    ].filter((p): p is string => Boolean(p)),
+    englishModels: [existingModel('ggml-base.en.bin'), existingModel('ggml-tiny.en.bin')].filter(
+      (p): p is string => Boolean(p),
+    ),
+  });
+  return { bin, model, language };
 }
 
 export function whisperCppAvailable(opts: WhisperCppOptions = {}): boolean {
@@ -249,23 +355,21 @@ export async function transcribeWhisperCpp(
   const outPrefix = join(dir, 'out');
   writeFileSync(wavPath, pcm16ToWav(pcm16k, 16_000));
   try {
+    const language = resolved.language ?? resolveWhisperLanguage(opts.language);
     const prompt =
       opts.prompt ??
       process.env.EUNLOR_WHISPER_PROMPT ??
-      'Eunlor.';
-    await runCommand(resolved.bin, [
-      '-m',
-      resolved.model,
-      '-f',
-      wavPath,
-      '-nt',
-      '-oj',
-      '-of',
-      outPrefix,
-      '--no-prints',
-      '--prompt',
-      prompt,
-    ]);
+      (!language || language === 'en' ? 'Eunlor.' : undefined);
+    await runCommand(
+      resolved.bin,
+      whisperCppTranscribeArgs({
+        model: resolved.model,
+        wavPath,
+        outPrefix,
+        prompt,
+        language,
+      }),
+    );
     const jsonPath = `${outPrefix}.json`;
     const txtPath = `${outPrefix}.txt`;
     const raw = existsSync(jsonPath)

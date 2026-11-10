@@ -1,7 +1,16 @@
 import { describe, expect, it } from 'vitest';
 import { createSttProvider } from '../src/stt/index.js';
 import { whisperCppAvailable } from '../src/stt/whisper-cpp.js';
-import { shouldCloseUtterance, sliceConcat } from '../src/stt/whisper-cpp.js';
+import {
+  shouldCloseUtterance,
+  sliceConcat,
+  resolveWhisperLanguage,
+  isEnglishOnlyWhisperModel,
+  selectWhisperModel,
+  whisperCppTranscribeArgs,
+  whisperNeedsMultilingualModel,
+} from '../src/stt/whisper-cpp.js';
+
 import { chunkMulawFrames, startOutboundCall } from '../src/telephony/twilio.js';
 import { isSelfCallRefusal, isPlusOneBlocked } from '../src/run/twilio-live.js';
 import { twilioPath, isTwilioMediaPath } from '../src/auth/routes.js';
@@ -34,6 +43,81 @@ describe('whisper utterance endpointing', () => {
     const chunks = [Buffer.from('aaaa'), Buffer.from('bbbb'), Buffer.from('cccc')];
     expect(sliceConcat(chunks, 2, 9).toString()).toBe('aabbbbc');
     expect(sliceConcat(chunks, 0, 0).length).toBe(0);
+  });
+});
+
+describe('whisper.cpp language', () => {
+  it('normalizes scenario language tags for whisper.cpp -l', () => {
+    expect(resolveWhisperLanguage('de')).toBe('de');
+    expect(resolveWhisperLanguage('German')).toBe('de');
+    expect(resolveWhisperLanguage('de-DE')).toBe('de');
+    expect(resolveWhisperLanguage('auto')).toBe('auto');
+    expect(resolveWhisperLanguage('en-US')).toBe('en');
+    expect(resolveWhisperLanguage(undefined)).toBeUndefined();
+    expect(whisperNeedsMultilingualModel('de')).toBe(true);
+    expect(whisperNeedsMultilingualModel('auto')).toBe(true);
+    expect(whisperNeedsMultilingualModel('en')).toBe(false);
+    expect(whisperNeedsMultilingualModel(undefined)).toBe(false);
+  });
+
+  it('prefers a multilingual model when the language is not English', () => {
+    expect(isEnglishOnlyWhisperModel('/models/ggml-base.en.bin')).toBe(true);
+    expect(isEnglishOnlyWhisperModel('/models/ggml-base.bin')).toBe(false);
+    expect(
+      selectWhisperModel({
+        language: 'de',
+        multilingualModels: ['/models/ggml-base.bin'],
+        englishModels: ['/models/ggml-base.en.bin'],
+      }),
+    ).toBe('/models/ggml-base.bin');
+    expect(
+      selectWhisperModel({
+        language: 'de',
+        explicitModel: '/models/ggml-base.en.bin',
+        multilingualModels: ['/models/ggml-base.bin'],
+        englishModels: ['/models/ggml-base.en.bin'],
+      }),
+    ).toBe('/models/ggml-base.bin');
+    expect(
+      selectWhisperModel({
+        language: 'de',
+        multilingualModels: [],
+        englishModels: ['/models/ggml-base.en.bin'],
+      }),
+    ).toBe('/models/ggml-base.en.bin');
+    expect(
+      selectWhisperModel({
+        language: 'en',
+        multilingualModels: ['/models/ggml-base.bin'],
+        englishModels: ['/models/ggml-base.en.bin'],
+      }),
+    ).toBe('/models/ggml-base.en.bin');
+  });
+
+  it('passes -l and skips the English-only default prompt for German or auto', () => {
+    expect(
+      whisperCppTranscribeArgs({
+        model: '/models/ggml-base.bin',
+        wavPath: '/tmp/a.wav',
+        outPrefix: '/tmp/out',
+        language: 'German',
+      }),
+    ).toEqual(['-m', '/models/ggml-base.bin', '-f', '/tmp/a.wav', '-nt', '-oj', '-of', '/tmp/out', '--no-prints', '-l', 'de']);
+    expect(
+      whisperCppTranscribeArgs({
+        model: '/models/ggml-base.bin',
+        wavPath: '/tmp/a.wav',
+        outPrefix: '/tmp/out',
+      }),
+    ).toContain('auto');
+    const english = whisperCppTranscribeArgs({
+      model: '/models/ggml-base.en.bin',
+      wavPath: '/tmp/a.wav',
+      outPrefix: '/tmp/out',
+      prompt: 'Eunlor.',
+    });
+    expect(english).not.toContain('-l');
+    expect(english).toContain('Eunlor.');
   });
 });
 

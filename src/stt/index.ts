@@ -8,7 +8,7 @@ export type { SttProvider, SttStream, SttStreamOptions, TranscriptEvent, Speaker
 export { MockSttProvider, MockSttStream } from './mock.js';
 export type { MockScriptLine } from './mock.js';
 export { DeepgramSttProvider, DeepgramSttStream } from './deepgram.js';
-export { WhisperCppSttProvider, whisperCppAvailable, parseWhisperOutput } from './whisper-cpp.js';
+export { WhisperCppSttProvider, whisperCppAvailable, parseWhisperOutput, resolveWhisperLanguage, selectWhisperModel, whisperCppTranscribeArgs } from './whisper-cpp.js';
 export { MoonshineSttProvider, moonshineAvailable } from './moonshine.js';
 
 /**
