@@ -100,25 +100,70 @@ default, or `--brain ollama` with a local model). See that folder's README for
 venv setup. Useful first scenarios: book-table, cancel-reservation, barge-in.
 
 
-## VAPI (not wired for a live run yet)
+## VAPI (web call over WebRTC, billed)
 
-Eunlor already has a unit-tested `VapiAdapter` that speaks the public WebSocket
-dialect (`start` + base64 PCM16, `transcript` / `audio` replies) against a mock
-server. A run against a real VAPI assistant would need a VAPI account and keys,
-which this repo does not create.
+`--target vapi:<assistant-uuid>` starts a **real VAPI web call** against your
+assistant. These calls cost money: a new VAPI org gets about $5 of free credit,
+then roughly $0.05/min platform plus pass-through model and voice costs. No
+phone number and no PSTN charges.
 
-Two paths, both bill against VAPI credits:
+How it works:
 
-- **Web call (WebRTC, no phone number).** `@vapi-ai/web` or a server-side call
-  created with `type: "webCall"`. You need a public API key (browser) or a
-  private API key (server) and an `assistantId`. This is the closer analogue to
-  the LiveKit adapter and avoids PSTN costs.
-- **Phone call.** VAPI can place or receive a PSTN call with a VAPI or
-  BYO number. That needs the private API key, an assistant, and a phone number
-  id. Usage is extra on top of the platform fee.
+1. Eunlor launches headless Chrome (Playwright) on a loopback page that bundles
+   the official `@vapi-ai/web` SDK (Daily WebRTC). The SDK creates the call with
+   your **public** key and the assistant id.
+2. The page's microphone is a WebAudio stream. Kokoro speaks the persona, and the
+   PCM is played into that stream.
+3. The agent's audio is tapped from the SDK's `<audio>` element and streamed back
+   to Node as 16 kHz PCM. Eunlor measures time-to-first-word (end of the persona
+   line to first agent audio) and barge-in the same way as the LiveKit target,
+   transcribes the audio with whisper.cpp, falls back to VAPI's own final
+   transcript if whisper hears nothing, and judges with the usual rules + judge.
+4. The agent usually speaks first, so Eunlor captures the greeting before the
+   persona talks. The greeting is in the transcript but does not count as TTFW.
 
-Public pricing (as of this writing, no account opened here): a new VAPI org
-starts with **$5 free credits**, then usage-based billing (about $0.05/min
-platform, plus pass-through model/voice costs). No card is required to start.
-If you want a live VAPI run, a public API key plus an assistant id is enough
-to try the web-call path first.
+Config (never commit these):
+
+| Variable | Meaning |
+| --- | --- |
+| `VAPI_PUBLIC_KEY` | Public (browser) API key from the VAPI dashboard. Required. |
+| `VAPI_ASSISTANT_ID` | Assistant UUID, if not given as `vapi:<uuid>`. |
+| `EUNLOR_CHROME_PATH` | Chrome/Chromium binary if it is not at a standard path. |
+
+The public key is only passed to the SDK inside the browser page. It is redacted
+from errors and never written to reports. Needs `pnpm install` with dev
+dependencies (`playwright-core`, `esbuild`, `@vapi-ai/web`), Kokoro, and
+whisper.cpp (`scripts/setup-local.sh`). The page bundle is built on first use
+into `tools/vapi-web/dist/` (git-ignored).
+
+Cost guards built into the target:
+
+- One run per scenario by default. `--runs <n>` is taken as given (no 3-5
+  clamp); other targets still clamp.
+- No setup retries, so a failed start never silently re-bills.
+- Each call is capped at 60 s (`--max-call-seconds`, the maximum): the assistant
+  gets `maxDurationSeconds`, Eunlor stops new turns near the cap and hard-stops
+  the call at the cap, and Ctrl-C closes the browser, which ends the call.
+- `--max-calls <n>` (default 8) is a hard cap on real calls in one invocation.
+  Count your own re-runs: it is per invocation, not per account.
+
+```bash
+export VAPI_PUBLIC_KEY=...          # from the VAPI dashboard
+# one short smoke call first
+pnpm eunlor run --suite examples/vapi/smoke --target vapi:<assistant-uuid> --judge ollama --max-calls 1
+
+# then the sample suite (written for VAPI's default "Riley" scheduling assistant)
+pnpm eunlor run --suite examples/vapi/suite --target vapi:<assistant-uuid> --judge ollama --max-calls 3
+```
+
+The sample scenarios in `examples/vapi/suite/` assume the default VAPI
+scheduling assistant (Wellness Partners / Riley). Edit the persona lines and
+success criteria for your own assistant. Use `--judge ollama` (start
+`ollama serve` first): the `mock` judge only checks keywords.
+
+Phone calls (PSTN) through VAPI are not wired up; they need the private API key,
+a number id, and extra usage cost.
+
+The older `VapiAdapter` (`src/adapters/vapi.ts`) is only a mock of the public
+WebSocket dialect (`start` + base64 PCM16) used in unit tests. It does not talk
+to VAPI.

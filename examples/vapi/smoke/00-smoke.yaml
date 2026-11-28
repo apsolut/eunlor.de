@@ -1,0 +1,17 @@
+id: vapi-smoke
+name: VAPI smoke call
+tags: [smoke, vapi]
+runs: 1
+persona:
+  kind: scripted
+  name: Maya
+  voice: af_heart
+  speed: 1.0
+  language: en
+  lines:
+    - "Hello, can you hear me? I would like to ask a quick question."
+goal: Confirm the assistant answers a spoken question over a web call.
+success:
+  - Responds to the caller
+policies:
+  - Do not invent facts

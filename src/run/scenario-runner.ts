@@ -35,6 +35,8 @@ export type CallExecutor = (ctx: {
 export interface ScenarioRunOptions {
   /** Default 3. */
   runs?: number;
+  /** Use `runs` as given (min 1) instead of clamping to 3-5. */
+  exactRuns?: boolean;
   retries?: number;
   initialBackoffMs?: number;
   now?: () => Date;
@@ -64,7 +66,9 @@ export async function runScenario(
   execute: CallExecutor,
   opts: ScenarioRunOptions = {},
 ): Promise<ScenarioResult> {
-  const runsRequested = clampRuns(opts.runs ?? scenario.runs ?? 3);
+  const requested = opts.runs ?? scenario.runs ?? 3;
+  // exactRuns skips the 3-5 run clamp. Used by paid targets, where every run costs money.
+  const runsRequested = opts.exactRuns ? Math.max(1, Math.round(Number.isFinite(requested) ? requested : 1)) : clampRuns(requested);
   const now = opts.now ?? (() => new Date());
   const newCallId = opts.newCallId ?? (() => randomUUID());
   const calls: CallOutcome[] = [];

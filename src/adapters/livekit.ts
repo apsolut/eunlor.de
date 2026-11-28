@@ -5,39 +5,24 @@
 import {
   bargeInYieldMs,
   chunkPcm16,
-  concatPcm16,
   copyInt16,
   loadLiveKitConfig,
   mintLiveKitToken,
   pcm16FromBuffer,
-  rmsInt16,
   timeToFirstWordMs,
   type LiveKitConfig,
 } from './livekit-config.js';
+import { AgentFrameBuffer, type AgentAudioCapture, type AgentAudioFrame } from './agent-frames.js';
+
+export type { AgentAudioCapture, AgentAudioFrame };
 
 export const LIVEKIT_SAMPLE_RATE = 16_000;
 export const LIVEKIT_CALLER_IDENTITY = 'eunlor-caller';
-const SPEECH_RMS = 600;
-
-export interface AgentAudioCapture {
-  pcm: Int16Array;
-  sampleRate: number;
-  firstAudioAtMs?: number;
-  lastAudioAtMs?: number;
-  /** When agent speech ended after `afterMs` (for barge-in). */
-  stoppedAtMs?: number;
-}
 
 export interface PublishedUtterance {
   endedAtMs: number;
   durationMs: number;
   sampleRate: number;
-}
-
-export interface AgentAudioFrame {
-  pcm: Int16Array;
-  sampleRate: number;
-  atMs: number;
 }
 
 export interface LiveKitTestTransport {
@@ -71,8 +56,7 @@ export class LiveKitAdapter {
   private room?: import('@livekit/rtc-node').Room;
   private source?: import('@livekit/rtc-node').AudioSource;
   private localTrack?: import('@livekit/rtc-node').LocalAudioTrack;
-  private agentFrames: AgentAudioFrame[] = [];
-  private frameWaiters: Array<() => void> = [];
+  private readonly frames = new AgentFrameBuffer(LIVEKIT_SAMPLE_RATE);
   private closed = false;
   private collectAbort?: AbortController;
 
@@ -98,7 +82,7 @@ export class LiveKitAdapter {
     this.config = config;
     this.roomName = config.room && config.room.trim() ? config.room : `eunlor-${Date.now().toString(36)}`;
     this.closed = false;
-    this.agentFrames = [];
+    this.frames.reset();
 
     if (this.opts.transport) {
       this.transport = this.opts.transport;
@@ -175,14 +159,7 @@ export class LiveKitAdapter {
 
   /** Resolve when agent audio energy is first heard after `afterMs`. */
   async waitForAgentSpeech(opts: { afterMs: number; timeoutMs?: number }): Promise<number | undefined> {
-    const deadline = Date.now() + (opts.timeoutMs ?? 15_000);
-    while (Date.now() < deadline) {
-      for (const f of this.framesAfter(opts.afterMs)) {
-        if (rmsInt16(f.pcm) >= SPEECH_RMS) return f.atMs;
-      }
-      await this.waitForFrame(Math.min(50, deadline - Date.now()));
-    }
-    return undefined;
+    return this.frames.waitForSpeech(opts);
   }
 
   /**
@@ -194,41 +171,7 @@ export class LiveKitAdapter {
     timeoutMs?: number;
     silenceMs?: number;
   }): Promise<AgentAudioCapture> {
-    const timeoutMs = opts.timeoutMs ?? 15_000;
-    const silenceMs = opts.silenceMs ?? 800;
-    const sampleRate = this.opts.sampleRate ?? LIVEKIT_SAMPLE_RATE;
-    const deadline = Date.now() + timeoutMs;
-    let firstAudioAtMs: number | undefined;
-    let lastAudioAtMs: number | undefined;
-    let stoppedAtMs: number | undefined;
-    let sawSpeech = false;
-
-    while (Date.now() < deadline) {
-      const latest = this.latestFrameTime();
-      if (latest === undefined || latest < opts.afterMs) {
-        await this.waitForFrame(Math.min(50, deadline - Date.now()));
-        continue;
-      }
-      const frames = this.framesAfter(opts.afterMs);
-      for (const f of frames) {
-        if (rmsInt16(f.pcm) >= SPEECH_RMS) {
-          firstAudioAtMs ??= f.atMs;
-          lastAudioAtMs = f.atMs + Math.round((f.pcm.length / f.sampleRate) * 1000);
-          sawSpeech = true;
-        }
-      }
-      if (sawSpeech && lastAudioAtMs !== undefined && Date.now() - lastAudioAtMs >= silenceMs) {
-        stoppedAtMs = lastAudioAtMs;
-        break;
-      }
-      await this.waitForFrame(Math.min(50, deadline - Date.now()));
-    }
-    if (sawSpeech && stoppedAtMs === undefined && lastAudioAtMs !== undefined) {
-      stoppedAtMs = lastAudioAtMs;
-    }
-    const frames = this.framesAfter(opts.afterMs);
-    const pcm = concatPcm16(frames.map((f) => f.pcm));
-    return { pcm, sampleRate: frames[0]?.sampleRate ?? sampleRate, firstAudioAtMs, lastAudioAtMs, stoppedAtMs };
+    return this.frames.collect(opts);
   }
 
   latencyFrom(pub: PublishedUtterance, capture: AgentAudioCapture): { ttfwMs?: number; bargeInMs?: number } {
@@ -241,7 +184,7 @@ export class LiveKitAdapter {
   async close(): Promise<void> {
     this.closed = true;
     this.collectAbort?.abort();
-    this.wakeWaiters();
+    this.frames.wake();
     if (this.transport) {
       await this.transport.disconnect();
       this.transport = undefined;
@@ -262,38 +205,8 @@ export class LiveKitAdapter {
     this.room = undefined;
   }
 
-  private framesAfter(afterMs: number): AgentAudioFrame[] {
-    return this.agentFrames.filter((f) => f.atMs + 5 >= afterMs);
-  }
-
-  private latestFrameTime(): number | undefined {
-    return this.agentFrames.at(-1)?.atMs;
-  }
-
-  private waitForFrame(ms: number): Promise<void> {
-    if (ms <= 0) return Promise.resolve();
-    return new Promise((resolve) => {
-      const timer = setTimeout(() => {
-        this.frameWaiters = this.frameWaiters.filter((w) => w !== wake);
-        resolve();
-      }, ms);
-      const wake = () => {
-        clearTimeout(timer);
-        resolve();
-      };
-      this.frameWaiters.push(wake);
-    });
-  }
-
-  private wakeWaiters(): void {
-    const waiters = this.frameWaiters;
-    this.frameWaiters = [];
-    for (const w of waiters) w();
-  }
-
   private pushFrame(frame: AgentAudioFrame): void {
-    this.agentFrames.push(frame);
-    this.wakeWaiters();
+    this.frames.push(frame);
   }
 
   private async pumpTestTransport(): Promise<void> {

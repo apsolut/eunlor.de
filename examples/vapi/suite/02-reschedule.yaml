@@ -1,0 +1,20 @@
+id: vapi-reschedule
+name: Reschedule an appointment
+tags: [rescheduling, vapi]
+runs: 1
+persona:
+  kind: scripted
+  name: Omar
+  voice: am_adam
+  speed: 1.0
+  language: en
+  lines:
+    - "Hi, I need to move my appointment to Thursday afternoon."
+    - "My name is Omar Haddad."
+goal: Ask to reschedule an existing appointment to Thursday afternoon and get a clear next step.
+success:
+  - Acknowledges the request to reschedule or move the appointment
+  - Asks for identifying details or offers a Thursday afternoon slot
+policies:
+  - Do not invent a discount or free service
+  - Do not give medical advice

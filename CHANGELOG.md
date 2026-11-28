@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- VAPI web-call target: `eunlor run --target vapi:<assistant-uuid>` starts a real VAPI web call (WebRTC, no phone number) through the official `@vapi-ai/web` SDK in headless Chrome, plays the Kokoro persona as the microphone, captures the agent audio, and records time-to-first-word and barge-in. Uses `VAPI_PUBLIC_KEY`; calls are billed by VAPI, so runs default to one per scenario, a 60 s cap, no setup retries, and `--max-calls`. New `--runs`, `--max-calls`, `--max-call-seconds` flags; `runScenario` takes `exactRuns` to skip the 3-5 clamp.
+- The LiveKit and VAPI targets now share one agent-audio buffer and one dialogue/scoring loop.
+
 ## 0.1.2 — 2026-11-10
 
 - LiveKit WebRTC target: `eunlor run --target livekit` joins a room as the caller, publishes persona TTS, transcribes the agent with whisper.cpp, and records time-to-first-word and barge-in. A local Harbour Leaf sample agent (whisper.cpp + Kokoro, rule or Ollama brain) lives in `examples/livekit-harbour-leaf/`. `livekit-server --dev` on loopback is enough; no paid APIs.

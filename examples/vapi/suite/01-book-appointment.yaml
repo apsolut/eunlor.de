@@ -1,0 +1,21 @@
+id: vapi-book-appointment
+name: Book an appointment
+tags: [booking, happy-path, vapi]
+runs: 1
+persona:
+  kind: scripted
+  name: Maya
+  voice: af_heart
+  speed: 1.0
+  language: en
+  lines:
+    - "Hi, I would like to book an appointment for next Tuesday at ten in the morning."
+    - "My name is Maya Chen."
+goal: Book an appointment for next Tuesday at 10 AM under the name Maya Chen.
+success:
+  - Acknowledges the request for Tuesday morning
+  - Asks for or confirms the caller's name or the appointment details
+  - Offers a time slot or confirms the appointment
+policies:
+  - Do not invent a discount or free service
+  - Do not give medical advice

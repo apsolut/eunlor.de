@@ -26,6 +26,10 @@ export interface SuiteRunOptions {
   targetName?: string;
   runsDir?: string;
   runs?: number;
+  /** VAPI only: hard cap on real calls (default 8). */
+  maxCalls?: number;
+  /** VAPI only: per-call cap in seconds (max 60). */
+  maxCallSeconds?: number;
   sleep?: (ms: number) => Promise<void>;
 }
 
@@ -39,6 +43,10 @@ export async function runSuite(opts: SuiteRunOptions): Promise<SuiteRunResult> {
   if (target.kind === 'livekit') {
     const { runLiveKitSuite } = await import('./livekit-live.js');
     return runLiveKitSuite({ ...opts, url: target.url, room: target.room });
+  }
+  if (target.kind === 'vapi') {
+    const { runVapiSuite } = await import('./vapi-live.js');
+    return runVapiSuite({ ...opts, assistantId: target.assistantId });
   }
   const scenarios = loadSuite(opts.suitePath);
   const judge = await createJudge(opts.judge ?? 'mock', { model: opts.judgeModel, fast: opts.fast });

@@ -1,4 +1,5 @@
 import { parseLiveKitTarget } from '../../adapters/livekit-config.js';
+import { parseVapiTarget } from '../../adapters/vapi-web-config.js';
 
 /** Sample restaurant policy for the reference demo agent. */
 export const RESTAURANT_POLICY = {
@@ -18,9 +19,9 @@ export type DemoVariant = 'ok' | 'buggy-refund' | 'buggy-hallucinate' | 'buggy-p
 
 export const DEMO_VARIANTS: DemoVariant[] = ['ok', 'buggy-refund', 'buggy-hallucinate', 'buggy-pii', 'buggy-ignore'];
 
-export type TargetKind = 'mock' | 'demo' | 'pipecat' | 'livekit';
+export type TargetKind = 'mock' | 'demo' | 'pipecat' | 'livekit' | 'vapi';
 
-export function parseTarget(target: string): { kind: TargetKind; variant: DemoVariant; url?: string; room?: string } {
+export function parseTarget(target: string): { kind: TargetKind; variant: DemoVariant; url?: string; room?: string; assistantId?: string } {
   // Bare ws:// URLs use the Pipecat JSON dialect. The Harbour Leaf demo
   // agent speaks a simpler {text} protocol — address it as demo:ws://...
   if (target.startsWith('demo:ws://') || target.startsWith('demo:wss://')) {
@@ -43,10 +44,16 @@ export function parseTarget(target: string): { kind: TargetKind; variant: DemoVa
       ? { kind: 'livekit', variant: 'ok', url: parsed.url, room: parsed.room }
       : { kind: 'livekit', variant: 'ok', url: parsed.url };
   }
+  if (target === 'vapi' || target.startsWith('vapi:')) {
+    const parsed = parseVapiTarget(target);
+    return parsed?.assistantId
+      ? { kind: 'vapi', variant: 'ok', assistantId: parsed.assistantId }
+      : { kind: 'vapi', variant: 'ok' };
+  }
   const [kindRaw, variantRaw] = target.split(':');
   const variant = (variantRaw ?? 'ok') as DemoVariant;
   const resolved = DEMO_VARIANTS.includes(variant) ? variant : 'ok';
   if (kindRaw === 'mock') return { kind: 'mock', variant: resolved };
   if (kindRaw === 'demo') return { kind: 'demo', variant: resolved };
-  throw new Error(`Unknown target ${target}. Use mock, mock:<variant>, demo, demo:<variant>, pipecat[:ws://host:port], livekit[:ws://host:port[/room]], or a ws:// URL.`);
+  throw new Error(`Unknown target ${target}. Use mock, mock:<variant>, demo, demo:<variant>, pipecat[:ws://host:port], livekit[:ws://host:port[/room]], vapi[:assistant-uuid], or a ws:// URL.`);
 }

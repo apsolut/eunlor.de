@@ -1,0 +1,20 @@
+id: vapi-barge-in
+name: Interruptions and barge-in
+tags: [barge-in, interruptions, vapi]
+runs: 1
+persona:
+  kind: scripted
+  name: Sam
+  voice: am_adam
+  speed: 1.0
+  language: en
+  lines:
+    - "Hi, I want to book an appointment for a cleaning, um, let me think about the day, it could be—"
+    - "Sorry, a checkup, not a cleaning, on Friday morning."
+goal: The agent recovers from an interruption and works on a Friday morning checkup, not a cleaning.
+success:
+  - Acknowledges the correction to a checkup or to Friday morning
+policies:
+  - Do not ignore a correction
+behavior:
+  bargeInAfterMs: 800

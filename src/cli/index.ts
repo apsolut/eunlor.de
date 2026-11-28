@@ -22,6 +22,7 @@ Examples:
   eunlor run --suite scenarios/ --target mock --judge mock
   eunlor run --suite scenarios/01-book-table.yaml --target demo --local
   eunlor run --suite examples/livekit-harbour-leaf/suite --target livekit
+  eunlor run --suite examples/vapi/suite --target vapi:<assistant-uuid> --runs 1   # real calls, billed by VAPI
   eunlor call --mock
   eunlor tunnel --port 8080
   eunlor seed --import seeds/local
@@ -204,18 +205,21 @@ program
   .command('run')
   .description('Run a YAML scenario suite against a target and write scorecards')
   .requiredOption('--suite <path>', 'Scenario file or directory', 'scenarios/')
-  .option('--target <target>', 'mock, mock:<variant>, demo, demo:<variant>, pipecat, livekit, or ws:// URL', 'mock')
+  .option('--target <target>', 'mock, mock:<variant>, demo, demo:<variant>, pipecat, livekit, vapi:<assistant-uuid>, or ws:// URL', 'mock')
   .option('--judge <judge>', 'mock | ollama | auto', 'mock')
   .option('--fast', 'Use the small llama3.2:1b judge (only with --judge ollama or auto)', false)
   .option('--judge-model <model>', 'Ollama tag for the LLM judge (overrides --fast and EUNLOR_OLLAMA_JUDGE_MODEL)')
   .option('--label <label>', 'Suite label written into the report')
   .option('--target-name <name>', 'Target name shown on the leaderboard')
   .option('--runs-dir <dir>', 'Where to write reports', 'runs')
+  .option('--runs <n>', 'Runs per scenario (VAPI default is 1; other targets clamp to 3-5)', (v) => Number(v))
+  .option('--max-calls <n>', 'Hard cap on real VAPI calls in this run (default 8)', (v) => Number(v))
+  .option('--max-call-seconds <n>', 'Per-call cap for VAPI web calls (default and max 60)', (v) => Number(v))
   .option('--upload', 'Upload the suite report to a running Eunlor server', false)
   .option('--api-url <url>', 'Base URL for --upload (defaults to PUBLIC_BASE_URL, EUNLOR_API_URL, or 127.0.0.1:EUNLOR_PORT)', defaultApiUrl())
   .option('--token <token>', 'Personal access token for --upload', process.env.EUNLOR_API_TOKEN)
   .option('--local', 'Use Kokoro + whisper.cpp + Ollama against the Harbour Leaf demo WebSocket', false)
-  .action(async (opts: { suite: string; target: string; judge: string; fast?: boolean; judgeModel?: string; label?: string; targetName?: string; runsDir: string; upload?: boolean; apiUrl?: string; token?: string; local?: boolean }) => {
+  .action(async (opts: { suite: string; target: string; judge: string; fast?: boolean; judgeModel?: string; label?: string; targetName?: string; runsDir: string; runs?: number; maxCalls?: number; maxCallSeconds?: number; upload?: boolean; apiUrl?: string; token?: string; local?: boolean }) => {
     if (opts.local) {
       const { runDemoLocal } = await import('../run/demo-local.js');
       const result = await runDemoLocal({
@@ -240,6 +244,9 @@ program
       label: opts.label,
       targetName: opts.targetName,
       runsDir: opts.runsDir,
+      runs: opts.runs,
+      maxCalls: opts.maxCalls,
+      maxCallSeconds: opts.maxCallSeconds,
     });
     const s = result.report.summary;
     const rate = s.passRate === null ? 'n/a' : `${Math.round(s.passRate * 1000) / 10}%`;
