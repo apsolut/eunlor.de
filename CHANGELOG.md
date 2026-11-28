@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Recapture `scenarios-populated-390.png` from ubuntu-latest CI (font antialiasing was 2.21% over the 2% visual limit; layout unchanged).
 - CI (`eval` and `example-red-check`) can run on a self-hosted deskrunner when the `RUNNER` repo variable is set, and still passes on GitHub-hosted `ubuntu-latest`. Playwright Chromium is installed with `--with-deps`. Live whisper/Kokoro/Ollama tests are opt-in via `EUNLOR_LOCAL_STACK_TESTS=1`. `whisperCppAvailable` no longer treats a missing explicit model path as a hit just because `models/` is present.
 - VAPI web-call target: `eunlor run --target vapi:<assistant-uuid>` starts a real VAPI web call (WebRTC, no phone number) through the official `@vapi-ai/web` SDK in headless Chrome, plays the Kokoro persona as the microphone, captures the agent audio, and records time-to-first-word and barge-in. Uses `VAPI_PUBLIC_KEY`; calls are billed by VAPI, so runs default to one per scenario, a 60 s cap, no setup retries, and `--max-calls`. New `--runs`, `--max-calls`, `--max-call-seconds` flags; `runScenario` takes `exactRuns` to skip the 3-5 clamp.
 - The LiveKit and VAPI targets now share one agent-audio buffer and one dialogue/scoring loop.
