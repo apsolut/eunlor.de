@@ -1,5 +1,8 @@
 import { afterAll, afterEach } from 'vitest';
 
+/** Set to 1 to run tests that call a local whisper.cpp, Kokoro, or Ollama stack. Off in CI. */
+export const RUN_LOCAL_STACK_TESTS = process.env.EUNLOR_LOCAL_STACK_TESTS === '1';
+
 /**
  * Keep unit / e2e / visual tests independent of the operator's shell.
  * AUTH_SECRET (and related keys) in the environment previously turned

@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { RUN_LOCAL_STACK_TESTS } from './setup-hermetic.js';
 import { chmodSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -85,7 +86,7 @@ describe('optional local adapters (skip if missing, never download)', () => {
     }
   });
 
-  it.skipIf(!whisperCppAvailable())(
+  it.skipIf(!RUN_LOCAL_STACK_TESTS || !whisperCppAvailable())(
     'transcribes a spoken English fixture with a local whisper.cpp model',
     async () => {
       const wav = readFileSync(resolve('fixtures/hello-eunlor-16k.wav'));
@@ -100,14 +101,14 @@ describe('optional local adapters (skip if missing, never download)', () => {
     60_000,
   );
 
-  it.skipIf(!moonshineAvailable())('transcribes a short tone with local Moonshine', async () => {
+  it.skipIf(!RUN_LOCAL_STACK_TESTS || !moonshineAvailable())('transcribes a short tone with local Moonshine', async () => {
     const mulaw = encodeMulaw(generateSpeechLikeTone(800, 8000));
     const text = await transcribeMoonshine(mulaw, { encoding: 'mulaw', sampleRate: 8000 });
     expect(typeof text).toBe('string');
   });
 
   it('synthesizes µ-law audio from a local Kokoro server', async (ctx) => {
-    if (!(await kokoroAvailable())) {
+    if (!RUN_LOCAL_STACK_TESTS || !(await kokoroAvailable())) {
       ctx.skip();
       return;
     }
@@ -117,7 +118,7 @@ describe('optional local adapters (skip if missing, never download)', () => {
   });
 
   it('completes a prompt with a locally tagged Ollama model', async (ctx) => {
-    if (!(await ollamaAvailable())) {
+    if (!RUN_LOCAL_STACK_TESTS || !(await ollamaAvailable())) {
       ctx.skip();
       return;
     }

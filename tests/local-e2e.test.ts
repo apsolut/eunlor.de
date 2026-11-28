@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { RUN_LOCAL_STACK_TESTS } from './setup-hermetic.js';
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { whisperCppAvailable } from '../src/stt/whisper-cpp.js';
@@ -8,7 +9,7 @@ import { runLocalE2e } from '../src/run/local-e2e.js';
 
 describe('free local mode e2e', () => {
   it('runs Kokoro → mock telephony → whisper.cpp → Ollama judge and saves artifacts', async (ctx) => {
-    if (!whisperCppAvailable() || !(await kokoroAvailable()) || !(await ollamaAvailable())) {
+    if (!RUN_LOCAL_STACK_TESTS || !whisperCppAvailable() || !(await kokoroAvailable()) || !(await ollamaAvailable())) {
       ctx.skip();
       return;
     }

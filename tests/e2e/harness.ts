@@ -13,14 +13,30 @@ import { seedDemo } from '../../src/cli/seed-demo.js';
 /** Frozen Europe/Berlin wall time for deterministic dashboard fixtures. */
 export const FIXTURE_NOW = Date.parse('2026-11-10T03:00:00+01:00');
 
-export const chromePath = process.env.EUNLOR_CHROME ??
-  (existsSync('/usr/bin/google-chrome')
-    ? '/usr/bin/google-chrome'
-    : existsSync('/usr/local/bin/box-chrome')
-      ? '/usr/local/bin/box-chrome'
-      : existsSync('/usr/bin/chromium')
-        ? '/usr/bin/chromium'
-        : undefined);
+function firstExisting(...candidates: Array<string | undefined>): string | undefined {
+  for (const path of candidates) {
+    if (path && existsSync(path)) return path;
+  }
+  return undefined;
+}
+
+function playwrightChromiumPath(): string | undefined {
+  try {
+    return firstExisting(chromium.executablePath());
+  } catch {
+    return undefined;
+  }
+}
+
+export const chromePath =
+  process.env.EUNLOR_CHROME ??
+  firstExisting(
+    '/usr/bin/google-chrome',
+    '/usr/local/bin/box-chrome',
+    '/usr/bin/chromium',
+    '/usr/bin/chromium-browser',
+  ) ??
+  playwrightChromiumPath();
 
 export function line(t_ms: number, speaker: 'caller' | 'bot', text: string) {
   return { t_ms, speaker, text, isFinal: true as const };

@@ -19,7 +19,16 @@ eunlor run --suite scenarios/ --target mock --upload --api-url https://eunlor.ex
 
 Tokens are created in Settings, start with `eunlor_`, and are stored hashed. See `.github/workflows/` for the in-repo workflow.
 
+## In-repo workflow
+
+`.github/workflows/eval.yml` runs on every push and pull request to `main`: typecheck, unit tests, build, Playwright e2e and visual regression, the mock suite, and the baseline gate.
+
+Jobs use `runs-on: ${{ vars.RUNNER || 'ubuntu-latest' }}`. Leave `RUNNER` unset to stay on GitHub-hosted runners, or set it to a self-hosted label (for example a [deskrunner](https://github.com/apsolut/deskrunner) pool) to run the same job on your machine. The job must still pass on `ubuntu-latest`. It does not use Docker.
+
+Tests that talk to a local whisper.cpp, Kokoro, or Ollama stack are skipped unless `EUNLOR_LOCAL_STACK_TESTS=1`. CI never sets that flag.
+
 ## Example red check (a caught regression)
+
 
 `fixtures/ci/regression-report.json` is a deliberate scorecard where `book-table` falls to 33.3% against `baselines/mock-suite.json` (100%). The gate must fail:
 

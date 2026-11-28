@@ -5,9 +5,14 @@ on:
     branches: [main]
   pull_request:
 
+# Self-hosted deskrunner when the repo var RUNNER is set; otherwise GitHub-hosted.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   mock-suite:
-    runs-on: ubuntu-latest
+    runs-on: ${{ vars.RUNNER || 'ubuntu-latest' }}
     permissions:
       contents: read
       checks: write
@@ -20,16 +25,16 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-          cache: pnpm
       - run: pnpm install --frozen-lockfile
       - run: pnpm typecheck
       - run: pnpm test
       - run: pnpm build
-      - uses: browser-actions/setup-chrome@v2
+      - name: Install Playwright Chromium
+        run: pnpm exec playwright-core install --with-deps chromium
       - name: Playwright e2e
-        run: EUNLOR_CHROME="$(command -v chrome || command -v google-chrome || command -v chromium)" pnpm test:e2e
+        run: pnpm test:e2e
       - name: Visual regression
-        run: EUNLOR_CHROME="$(command -v chrome || command -v google-chrome || command -v chromium)" pnpm test:visual
+        run: pnpm test:visual
       - name: Upload visual diffs
         if: failure()
         uses: actions/upload-artifact@v4

@@ -131,32 +131,44 @@ export function resolveWhisperCpp(opts: WhisperCppOptions = {}): {
   model?: string;
   language?: string;
 } {
-  const bin = findExecutable([
-    opts.bin,
-    process.env.EUNLOR_WHISPER_BIN,
-    process.env.WHISPER_CPP_BIN,
-    existingRepoPath('tools', 'bin', 'whisper-cli'),
-    existingRepoPath('tools', 'whisper.cpp', 'whisper-cli'),
-    'whisper-cli',
-    'whisper-cpp',
-    'whisper.cpp',
-  ]);
+  // An explicit bin/model that is missing must not fall back to repo defaults.
+  // Otherwise availability checks pass on any machine that happens to have models/.
+  const bin = findExecutable(
+    opts.bin !== undefined
+      ? [opts.bin]
+      : [
+          process.env.EUNLOR_WHISPER_BIN,
+          process.env.WHISPER_CPP_BIN,
+          existingRepoPath('tools', 'bin', 'whisper-cli'),
+          existingRepoPath('tools', 'whisper.cpp', 'whisper-cli'),
+          'whisper-cli',
+          'whisper-cpp',
+          'whisper.cpp',
+        ],
+  );
   const language = resolveWhisperLanguage(
     opts.language ?? process.env.EUNLOR_WHISPER_LANGUAGE ?? process.env.WHISPER_CPP_LANGUAGE,
   );
   const explicit =
     opts.model ?? process.env.EUNLOR_WHISPER_MODEL ?? process.env.WHISPER_CPP_MODEL;
+  const explicitExists = Boolean(explicit && existsSync(explicit));
+  const allowFallback = explicit === undefined;
   const model = selectWhisperModel({
     language,
-    explicitModel: explicit && existsSync(explicit) ? explicit : undefined,
-    multilingualModels: [
-      existingModel('ggml-base.bin'),
-      existingModel('ggml-small.bin'),
-      existingModel('ggml-tiny.bin'),
-    ].filter((p): p is string => Boolean(p)),
-    englishModels: [existingModel('ggml-base.en.bin'), existingModel('ggml-tiny.en.bin')].filter(
-      (p): p is string => Boolean(p),
-    ),
+    explicitModel: explicitExists ? explicit : undefined,
+    multilingualModels:
+      allowFallback || (explicitExists && whisperNeedsMultilingualModel(language))
+        ? [
+            existingModel('ggml-base.bin'),
+            existingModel('ggml-small.bin'),
+            existingModel('ggml-tiny.bin'),
+          ].filter((p): p is string => Boolean(p))
+        : [],
+    englishModels: allowFallback
+      ? [existingModel('ggml-base.en.bin'), existingModel('ggml-tiny.en.bin')].filter(
+          (p): p is string => Boolean(p),
+        )
+      : [],
   });
   return { bin, model, language };
 }
