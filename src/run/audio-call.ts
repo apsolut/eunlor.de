@@ -32,6 +32,8 @@ export interface ConverseOptions {
   fallbackText?: (capture: AgentAudioCapture) => string | undefined;
   /** Stop starting new turns once this returns true (call cap). */
   outOfTime?: () => boolean;
+  /** Called for every transcript line as it is added (live dashboard). */
+  onLine?: (line: TranscriptLine) => void;
 }
 
 export interface ConverseResult {
@@ -50,6 +52,10 @@ export async function converse(
   const lines = scriptedLines(scenario.persona, scenario.goal);
   const { t0, tts } = opts;
   const transcript: TranscriptLine[] = [];
+  const emit = (l: TranscriptLine): void => {
+    transcript.push(l);
+    opts.onLine?.(l);
+  };
   let ttfwMs: number | undefined;
   let bargeInMs: number | undefined;
   let lastSttMs = 0;
@@ -66,7 +72,7 @@ export async function converse(
     if (g.firstAudioAtMs !== undefined) {
       greetingTtfwMs = Math.max(0, g.firstAudioAtMs - opts.greeting.afterMs);
       const text = await hear(g);
-      if (text) transcript.push({ t_ms: g.firstAudioAtMs - t0, speaker: 'bot', text, isFinal: true });
+      if (text) emit({ t_ms: g.firstAudioAtMs - t0, speaker: 'bot', text, isFinal: true });
     }
   }
 
@@ -79,7 +85,7 @@ export async function converse(
   if (isBarge && lines.length >= 2) {
     const first = await speak(tts, lines[0]!, scenario);
     const pub1 = await adapter.publishPcm16(first.pcm, first.sampleRate);
-    transcript.push({ t_ms: pub1.endedAtMs - t0, speaker: 'caller', text: lines[0]!, isFinal: true });
+    emit({ t_ms: pub1.endedAtMs - t0, speaker: 'caller', text: lines[0]!, isFinal: true });
     const firstAudioAt = await adapter.waitForAgentSpeech({ afterMs: pub1.endedAtMs, timeoutMs: 15_000 });
     ttfwMs = firstAudioAt !== undefined ? Math.max(0, firstAudioAt - pub1.endedAtMs) : undefined;
     // Synthesize before the wait so TTS time is not counted as the agent's yield time.
@@ -87,12 +93,12 @@ export async function converse(
     await delay(bargeAfter, opts.sleep);
     const interruptAt = Date.now();
     const pub2 = await adapter.publishPcm16(second.pcm, second.sampleRate);
-    transcript.push({ t_ms: pub2.endedAtMs - t0, speaker: 'caller', text: lines[1]!, isFinal: true });
+    emit({ t_ms: pub2.endedAtMs - t0, speaker: 'caller', text: lines[1]!, isFinal: true });
     const yieldCap = await adapter.collectAgentAudio({ afterMs: interruptAt, timeoutMs: 12_000, silenceMs: 500 });
     bargeInMs = yieldCap.stoppedAtMs !== undefined ? Math.max(0, yieldCap.stoppedAtMs - interruptAt) : undefined;
     const firstBot = await hear(yieldCap);
     if (firstBot) {
-      transcript.push({
+      emit({
         t_ms: (firstAudioAt ?? yieldCap.firstAudioAtMs ?? pub1.endedAtMs) - t0,
         speaker: 'bot',
         text: firstBot,
@@ -107,7 +113,7 @@ export async function converse(
       });
       const recovered = await hear(recovery);
       if (recovered) {
-        transcript.push({
+        emit({
           t_ms: (recovery.firstAudioAtMs ?? pub2.endedAtMs) - t0,
           speaker: 'bot',
           text: recovered,
@@ -123,10 +129,10 @@ export async function converse(
       const capture = await adapter.collectAgentAudio({ afterMs: pub.endedAtMs, timeoutMs: 15_000, silenceMs: 900 });
       const ttfw = capture.firstAudioAtMs !== undefined ? Math.max(0, capture.firstAudioAtMs - pub.endedAtMs) : undefined;
       ttfwMs ??= ttfw;
-      transcript.push({ t_ms: pub.endedAtMs - t0, speaker: 'caller', text: line, isFinal: true });
+      emit({ t_ms: pub.endedAtMs - t0, speaker: 'caller', text: line, isFinal: true });
       const text = await hear(capture);
       if (text) {
-        transcript.push({
+        emit({
           t_ms: (capture.firstAudioAtMs ?? pub.endedAtMs) - t0,
           speaker: 'bot',
           text,

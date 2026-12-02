@@ -27,6 +27,12 @@ const ISOLATED = [
   'TWILIO_PHONE_NUMBER_SID',
   'DEEPGRAM_API_KEY',
   'EUNLOR_DEFAULT_TO',
+  'VAPI_PUBLIC_KEY',
+  'VAPI_ASSISTANT_ID',
+  'LIVEKIT_URL',
+  'LIVEKIT_API_KEY',
+  'LIVEKIT_API_SECRET',
+  'EUNLOR_CHROME_PATH',
 ] as const;
 
 const original: Record<string, string | undefined> = {};

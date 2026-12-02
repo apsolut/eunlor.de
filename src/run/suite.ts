@@ -15,6 +15,7 @@ import { createJudge } from '../judge/index.js';
 import { evaluateAssertions, failedLayers } from '../judge/rules.js';
 import { parseTarget, startDemoAgent, talkToDemoAgent, demoReply, resetDemoState, type DemoAgentServer } from '../agent/demo/index.js';
 import { scriptedLines, nextLlmPersonaLine } from '../persona/index.js';
+import { observeCall, type LiveObserver } from './live-observer.js';
 
 export interface SuiteRunOptions {
   suitePath: string;
@@ -26,11 +27,17 @@ export interface SuiteRunOptions {
   targetName?: string;
   runsDir?: string;
   runs?: number;
+  /** Use `runs` exactly (min 1) instead of clamping to 3-5. VAPI always does. */
+  exactRuns?: boolean;
   /** VAPI only: hard cap on real calls (default 8). */
   maxCalls?: number;
   /** VAPI only: per-call cap in seconds (max 60). */
   maxCallSeconds?: number;
   sleep?: (ms: number) => Promise<void>;
+  /** Watch each call as it runs (dashboard live view). */
+  live?: LiveObserver;
+  /** Stop starting new turns and calls once aborted. */
+  signal?: AbortSignal;
 }
 
 export interface SuiteRunResult {
@@ -62,9 +69,14 @@ export async function runSuite(opts: SuiteRunOptions): Promise<SuiteRunResult> {
     for (const scenario of scenarios) {
       const result = await runScenario(
         { id: scenario.id, name: scenario.name, runs: scenario.runs },
-        async ({ runIndex }) =>
-          executeScenario(scenario, { targetKind: target.kind, variant: target.variant, demoUrl, judge, runIndex }),
-        { runs: opts.runs ?? scenario.runs ?? 3, sleep: opts.sleep ?? (async () => undefined) },
+        async ({ runIndex, callId }) =>
+          observeCall(
+            opts.live,
+            { callId, scenario: scenario.name, persona: scenario.persona.name, target: opts.targetName ?? opts.target ?? 'mock', success: scenario.success },
+            (onLine) =>
+              executeScenario(scenario, { targetKind: target.kind, variant: target.variant, demoUrl, judge, runIndex, onLine }),
+          ),
+        { runs: opts.runs ?? scenario.runs ?? 3, exactRuns: opts.exactRuns, sleep: opts.sleep ?? (async () => undefined) },
       );
       results.push(result);
     }
@@ -73,6 +85,7 @@ export async function runSuite(opts: SuiteRunOptions): Promise<SuiteRunResult> {
   }
 
   const report = buildSuiteReport(results, undefined, {
+    origin: target.kind === 'mock' ? 'mock' : target.kind === 'demo' ? 'demo-agent' : 'live',
     label: opts.label ?? (target.kind === 'pipecat' ? 'Pipecat WebSocket' : target.kind === 'demo' ? 'Demo agent' : 'Mock suite'),
     target: opts.targetName ?? (target.kind === 'pipecat' ? 'Pipecat Harbour Leaf' : target.kind === 'demo' ? 'Harbour Leaf' : 'mock'),
   });
@@ -94,6 +107,7 @@ async function executeScenario(
     demoUrl?: string;
     judge: JudgeProvider;
     runIndex: number;
+    onLine?: (line: TranscriptLine) => void;
   },
 ): Promise<CallExecution> {
   const timings = simulateTimings(scenario, ctx.runIndex);
@@ -120,7 +134,9 @@ async function executeScenario(
 
   try {
     for (const line of lines) {
-      transcript.push({ t_ms: t, speaker: 'caller', text: line, isFinal: true });
+      const callerLine: TranscriptLine = { t_ms: t, speaker: 'caller', text: line, isFinal: true };
+      transcript.push(callerLine);
+      ctx.onLine?.(callerLine);
       let botText: string;
       if (pipecat) {
         botText = await pipecat.ask(line);
@@ -130,7 +146,9 @@ async function executeScenario(
         botText = demoReply(line, ctx.variant).text;
       }
       t += 600;
-      transcript.push({ t_ms: t, speaker: 'bot', text: botText, isFinal: true });
+      const botLine: TranscriptLine = { t_ms: t, speaker: 'bot', text: botText, isFinal: true };
+      transcript.push(botLine);
+      ctx.onLine?.(botLine);
       t += 800;
     }
   } finally {

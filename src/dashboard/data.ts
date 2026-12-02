@@ -15,6 +15,29 @@ export interface RunListItem {
   href: string;
   status?: string;
   scenarios?: number;
+  /** Where the run came from. Undefined means a real call. */
+  origin?: 'demo' | 'mock' | 'demo-agent';
+}
+
+/** Run ids written by `eunlor seed-demo`. They are sample data, not real calls. */
+export const SEEDED_RUN_IDS = new Set([
+  'suite-booking-refund',
+  'suite-accent-pass',
+  'suite-regression-watch',
+  'suite-barge-recovery',
+  'suite-nightly-mix',
+  'call-harbour-leaf',
+]);
+
+export function runOrigin(id: string, report?: { summary?: { origin?: string; label?: string } }): RunListItem['origin'] {
+  if (SEEDED_RUN_IDS.has(id)) return 'demo';
+  const o = report?.summary?.origin;
+  if (o === 'mock' || o === 'demo-agent') return o;
+  if (o === 'live') return undefined;
+  const label = report?.summary?.label;
+  if (label === 'Mock suite') return 'mock';
+  if (label === 'Demo agent') return 'demo-agent';
+  return undefined;
 }
 
 export interface CallView {
@@ -64,6 +87,7 @@ export function listRuns(runsDir: string): RunListItem[] {
         kind: 'suite',
         href: `/dashboard/runs/${encodeURIComponent(name)}`,
         scenarios: report.summary.scenarios,
+        origin: runOrigin(name, report),
       });
       continue;
     }
@@ -84,6 +108,7 @@ export function listRuns(runsDir: string): RunListItem[] {
         kind: 'call',
         status: judgeFile(dir)?.status,
         href: `/dashboard/calls/${encodeURIComponent(name)}`,
+        origin: runOrigin(name),
       });
     }
   }

@@ -45,6 +45,12 @@ export interface TwilioLiveOptions {
   phoneNumberSid?: string;
   judge?: 'mock' | 'ollama' | 'auto';
   spawnHarbourLeaf?: boolean;
+  /**
+   * Reuse an already-running Eunlor server (the dashboard) instead of starting
+   * one. Its public URL must be the tunnel Twilio calls back on, and its STT
+   * provider must be whisper.cpp. The server is left running afterwards.
+   */
+  server?: EunlorServer;
   onReady?: (info: { server: EunlorServer; callId: string; publicBaseUrl: string }) => void | Promise<void>;
   /** Called after scoring, while the dashboard server is still listening. */
   onBeforeClose?: (info: {
@@ -137,15 +143,17 @@ export async function runTwilioLiveCall(opts: TwilioLiveOptions): Promise<Twilio
   let refusalMessage: string | undefined;
   try {
     const wantInbound = Boolean(opts.inboundBot ?? opts.phoneNumberSid);
-    server = await startServer({
-      host,
-      port,
-      runsDir,
-      sttProvider: stt,
-      publicBaseUrl,
-      silenceMs: 30_000,
-      inboundBot: wantInbound ? { harbourLeafUrl } : undefined,
-    });
+    server = opts.server
+      ? { ...opts.server, close: async () => undefined }
+      : await startServer({
+          host,
+          port,
+          runsDir,
+          sttProvider: stt,
+          publicBaseUrl,
+          silenceMs: 30_000,
+          inboundBot: wantInbound ? { harbourLeafUrl } : undefined,
+        });
 
     opts.onReady?.({ server, callId, publicBaseUrl });
 
@@ -215,6 +223,16 @@ export async function runTwilioLiveCall(opts: TwilioLiveOptions): Promise<Twilio
       });
     }
 
+    if (opts.server) {
+      // The dashboard server only knows a generic "Live call"; name it for the viewer.
+      server.startLive({
+        callId,
+        scenario: scenario.name,
+        persona: scenario.persona.name,
+        target: 'Phone via Twilio',
+        goals: (scenario.success ?? []).map((text, i) => ({ id: `s${i}`, text, status: 'pending' as const })),
+      });
+    }
     const deadline = Date.now() + timeoutMs;
     try {
       await playPersona({

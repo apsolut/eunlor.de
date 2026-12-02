@@ -26,6 +26,8 @@ import type { JudgeProvider } from '../judge/types.js';
 import { runScenario, type CallExecution, type ScenarioResult } from './scenario-runner.js';
 import { converse, scoreCall } from './audio-call.js';
 import type { SuiteRunOptions, SuiteRunResult } from './suite.js';
+import { observeCall } from './live-observer.js';
+import type { TranscriptLine } from './outcome.js';
 
 export interface VapiSuiteOptions extends SuiteRunOptions {
   assistantId?: string;
@@ -54,8 +56,12 @@ export async function runVapiSuite(opts: VapiSuiteOptions): Promise<SuiteRunResu
     results.push(
       await runScenario(
         { id: scenario.id, name: scenario.name, runs: scenario.runs },
-        async ({ runIndex }) =>
-          executeVapiScenario(scenario, { config, judge, runIndex, budget, outDir, sleep: opts.sleep }),
+        async ({ runIndex, callId }) =>
+          observeCall(
+            opts.live,
+            { callId, scenario: scenario.name, persona: scenario.persona.name, target: `VAPI ${config.assistantId.slice(0, 8)}…`, success: scenario.success },
+            (onLine) => executeVapiScenario(scenario, { config, judge, runIndex, budget, outDir, sleep: opts.sleep, onLine, signal: opts.signal }),
+          ),
         {
           runs: opts.runs ?? scenario.runs ?? 1,
           exactRuns: true,
@@ -67,6 +73,7 @@ export async function runVapiSuite(opts: VapiSuiteOptions): Promise<SuiteRunResu
   }
 
   const report = buildSuiteReport(results, undefined, {
+    origin: 'live',
     label: opts.label ?? 'VAPI web call',
     target: opts.targetName ?? 'VAPI assistant',
   });
@@ -90,8 +97,11 @@ async function executeVapiScenario(
     budget: { used: number; max: number };
     outDir: string;
     sleep?: (ms: number) => Promise<void>;
+    onLine?: (line: TranscriptLine) => void;
+    signal?: AbortSignal;
   },
 ): Promise<CallExecution> {
+  if (ctx.signal?.aborted) throw new Error('Stopped from the dashboard before the call started.');
   if (ctx.budget.used >= ctx.budget.max) throw new VapiCallBudgetError(ctx.budget.max);
   ctx.budget.used += 1;
 
@@ -111,7 +121,8 @@ async function executeVapiScenario(
       tts,
       sleep: ctx.sleep,
       greeting: { afterMs: callStart, timeoutMs: 12_000, silenceMs: 1_200 },
-      outOfTime: () => adapter.elapsedMs() >= capCutoffMs,
+      outOfTime: () => adapter.elapsedMs() >= capCutoffMs || Boolean(ctx.signal?.aborted),
+      onLine: ctx.onLine,
       fallbackText: (capture) => {
         const from = (capture.firstAudioAtMs ?? 0) - 500;
         const to = (capture.lastAudioAtMs ?? Date.now()) + 3_000;

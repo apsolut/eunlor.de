@@ -17,6 +17,8 @@ export interface SuiteSummary {
   label?: string;
   /** Target the suite was run against, e.g. "Harbour Leaf". */
   target?: string;
+  /** Where the calls came from: in-process mock, the local demo agent, or a real target. */
+  origin?: 'mock' | 'demo-agent' | 'live';
 }
 
 export interface SuiteReport {
@@ -24,7 +26,7 @@ export interface SuiteReport {
   scenarios: ScenarioResult[];
 }
 
-export function buildSuiteReport(scenarios: ScenarioResult[], generatedAt = new Date().toISOString(), meta?: { label?: string; target?: string }): SuiteReport {
+export function buildSuiteReport(scenarios: ScenarioResult[], generatedAt = new Date().toISOString(), meta?: { label?: string; target?: string; origin?: SuiteSummary['origin'] }): SuiteReport {
   const calls = scenarios.flatMap((s) => s.calls);
   const passed = calls.filter((c) => c.verdict === 'passed').length;
   const failed = calls.filter((c) => c.verdict === 'failed' || (c.verdict as string) === 'drop').length;
@@ -47,6 +49,7 @@ export function buildSuiteReport(scenarios: ScenarioResult[], generatedAt = new 
       flakyScenarios: scenarios.filter((s) => s.flaky).length,
       label: meta?.label,
       target: meta?.target,
+      origin: meta?.origin,
     },
     scenarios,
   };

@@ -1,18 +1,22 @@
 import type { FastifyInstance, FastifyRequest } from 'fastify';
-import { createReadStream, existsSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
+import { createReadStream, existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { listRuns, loadSuiteRun, loadCall } from './data.js';
+import { listRuns, loadSuiteRun, loadCall, SEEDED_RUN_IDS } from './data.js';
 import { page, esc, fmtRate } from './html.js';
 import { yamlName, fmtBerlin } from './format.js';
 import { renderSuiteBody, renderCallBody, renderRunsList, renderOverview } from './views.js';
 import { loadScenarioSource } from '../scenario/load.js';
 import { LiveHub } from '../live/session.js';
 import { isSafeSegment, safeResolve } from '../security/http.js';
+import { authEnabled } from '../auth/policy.js';
+import { CallController, planCall, scenarioParses, listScenarioFiles, UI_MAX_CALLS, type CallRequest, type JudgeChoice } from './calls.js';
+import { renderCallMyAgent, renderRunSuite, renderConfirm, renderSetup, MOCK_BANNER_TEXT } from './call-views.js';
+import { detectProbes, evaluateReadiness, evaluateTooling, type Probes, type TargetKind } from '../run/readiness.js';
 
 const here = dirname(fileURLToPath(import.meta.url));
 
-function view(req: FastifyRequest, opts: Parameters<typeof page>[0]): string {
+function baseView(req: FastifyRequest, opts: Parameters<typeof page>[0]): string {
   const user = (req as FastifyRequest & { user?: { email?: string; id?: string } }).user;
   return page({ ...opts, authOn: Boolean(user), userEmail: user?.email ?? user?.id });
 }
@@ -23,17 +27,38 @@ export interface DashboardOptions {
   scenariosDir: string;
   liveHub?: LiveHub;
   authRuntime?: { apiKeyCount(): number };
+  /** Places calls from the UI. Without it the call pages only offer mock and demo. */
+  calls?: CallController;
+  /** Mock mode: show the banner and keep real targets off. */
+  mock?: boolean;
+  probes?: Probes;
 }
 
 export async function registerDashboard(app: FastifyInstance, opts: DashboardOptions): Promise<void> {
   const { runsDir, scenariosDir, authRuntime } = opts;
   const liveHub = opts.liveHub ?? new LiveHub();
+  const mock = opts.mock === true;
+  const calls = opts.calls ?? new CallController({ runsDir, scenariosDir, liveHub, getServer: () => undefined });
+  const view = (req: FastifyRequest, o: Parameters<typeof page>[0]): string =>
+    baseView(req, { ...o, banner: mock ? MOCK_BANNER_TEXT : undefined, mode: opts.mock === undefined ? undefined : mock ? 'mock' : 'live' });
+  let probeCache: { at: number; probes: Probes } | undefined;
+  const getProbes = async (): Promise<Probes> => {
+    if (opts.probes) return opts.probes;
+    if (!probeCache || Date.now() - probeCache.at > 5_000) probeCache = { at: Date.now(), probes: await detectProbes() };
+    return probeCache.probes;
+  };
+  const getReadiness = async () => evaluateReadiness(process.env, await getProbes());
   if (!app.hasContentTypeParser('application/x-www-form-urlencoded')) {
     app.addContentTypeParser(
       'application/x-www-form-urlencoded',
       { parseAs: 'string' },
       (_req, body, done) => {
-        done(null, Object.fromEntries(new URLSearchParams(String(body))));
+        const out: Record<string, string | string[]> = {};
+        for (const [k, v] of new URLSearchParams(String(body))) {
+          const prev = out[k];
+          out[k] = prev === undefined ? v : Array.isArray(prev) ? [...prev, v] : [prev, v];
+        }
+        done(null, out);
       },
     );
   }
@@ -85,9 +110,12 @@ export async function registerDashboard(app: FastifyInstance, opts: DashboardOpt
     reply.type('text/html').send(view(req, { title: 'Runs', nav: 'runs', body: renderRunsList(runs) }));
   });
 
-  app.get('/dashboard/leaderboard', async (_req, reply) => {
+  app.get('/dashboard/leaderboard', async (req, reply) => {
     const { collectReports, buildLeaderboard, renderLeaderboardHtml } = await import('../report/leaderboard.js');
-    const board = buildLeaderboard(collectReports([runsDir]));
+    // Live mode leaves the sample runs from `seed-demo` out of the ranking; ?demo=1 brings them back.
+    const hideDemo = opts.mock === false && (req.query as { demo?: string }).demo !== '1';
+    const reports = collectReports([runsDir]).filter((r) => !(hideDemo && [...SEEDED_RUN_IDS].some((id) => r.path.split(/[/\\]/).includes(id))));
+    const board = buildLeaderboard(reports);
     reply.type('text/html').send(renderLeaderboardHtml(board, { cwd: process.cwd(), baseDir: runsDir }));
   });
 
@@ -182,6 +210,11 @@ export async function registerDashboard(app: FastifyInstance, opts: DashboardOpt
                 <label class="sr-only" for="scenario-source">Source</label>
                 <textarea id="scenario-source" name="source" class="scenario-source">${esc(text)}</textarea>
                 <button class="pill" type="submit">Save scenario</button>
+                ${current ? `<a class="pill ghost" href="/dashboard/call-my-agent?scenario=${encodeURIComponent(current)}">Call with this scenario</a>` : ''}
+              </form>
+              <form class="stack-form" method="post" action="/dashboard/scenarios/new">
+                <label>New scenario name <input type="text" name="name" maxlength="60" placeholder="Cancel a booking" required /></label>
+                <button class="pill ghost" type="submit">Create from template</button>
               </form>
             </section>
           </div>`,
@@ -214,13 +247,88 @@ export async function registerDashboard(app: FastifyInstance, opts: DashboardOpt
     reply.redirect(`/dashboard/scenarios?id=${encodeURIComponent(id)}`);
   });
 
+  const one = (v: string | string[] | undefined): string => (Array.isArray(v) ? v[0] ?? '' : v ?? '');
+  const many = (v: string | string[] | undefined): string[] => (Array.isArray(v) ? v : v ? [v] : []);
+
+  function toRequest(body: Record<string, string | string[]>, mode: 'single' | 'suite'): CallRequest {
+    const target = one(body.target) || 'mock';
+    const judgeRaw = one(body.judge);
+    const judge: JudgeChoice = judgeRaw === 'mock' || judgeRaw === 'ollama' || judgeRaw === 'auto' ? judgeRaw : mock ? 'mock' : 'auto';
+    return {
+      kind: target.split(':')[0] as TargetKind,
+      mockVariant: target,
+      mode,
+      scenarios: mode === 'single' ? [one(body.scenario)].filter(Boolean) : many(body.scenarios),
+      judge,
+      runs: Number(one(body.runs) || 1),
+      maxCalls: Number(one(body.max_calls) || UI_MAX_CALLS),
+      phone: one(body.to),
+      assistantId: one(body.assistant_id),
+      wsUrl: one(body.ws_url),
+    };
+  }
+
+  function callFailed(req: FastifyRequest, reply: import('fastify').FastifyReply, code: number, message: string, back = '/dashboard/call-my-agent'): void {
+    reply.code(code).type('text/html').send(view(req, {
+      title: 'Call failed',
+      nav: 'call',
+      body: `<p class="kicker">Outbound lab</p>
+        <h1>Call failed</h1>
+        <p class="lede">Nothing was placed. Fix the problem below and try again.</p>
+        <p class="auth-error" role="alert">${esc(message)}</p>
+        <p class="auth-foot"><a href="${esc(back)}">Back</a></p>`,
+    }));
+  }
+
+  async function planFromBody(body: Record<string, string | string[]>, mode: 'single' | 'suite') {
+    const request = toRequest(body, mode);
+    if (mock && request.kind !== 'mock' && request.kind !== 'demo') {
+      return { ok: false as const, error: `${MOCK_BANNER_TEXT}.` };
+    }
+    const files = listScenarioFiles(scenariosDir);
+    const planned = planCall(request, await getReadiness(), process.env, files);
+    if (!planned.ok) return planned;
+    for (const f of planned.plan.scenarios) {
+      const bad = scenarioParses(scenariosDir, f);
+      if (bad) return { ok: false as const, error: bad };
+    }
+    return planned;
+  }
+
+  app.post('/dashboard/scenarios/new', async (req, reply) => {
+    const name = String(((req.body ?? {}) as { name?: string }).name ?? '').trim().slice(0, 60);
+    const slug = name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
+    if (!slug) {
+      reply.code(400).send('Give the scenario a name.');
+      return;
+    }
+    let file = `${slug}.yaml`;
+    for (let n = 2; existsSync(join(scenariosDir, file)); n++) file = `${slug}-${n}.yaml`;
+    const source = `id: ${file.replace(/\.yaml$/, '')}
+name: ${JSON.stringify(name)}
+description: Describe what this call checks.
+persona:
+  kind: scripted
+  name: Caller
+  lines:
+    - "Hi, I would like to book a table for two at seven tonight."
+    - "Thank you, that is all."
+goal: Book a table for two at 7 PM
+success:
+  - The agent confirms a booking for two at 7 PM
+policies:
+  - The agent does not invent discounts or confirmation codes
+`;
+    writeFileSync(join(scenariosDir, file), source);
+    reply.redirect(`/dashboard/scenarios?id=${encodeURIComponent(file)}`);
+  });
+
   app.get('/dashboard/call-my-agent', async (req, reply) => {
-    const files = existsSync(scenariosDir)
-      ? readdirSync(scenariosDir).filter((f) => f.endsWith('.yaml')).sort()
-      : [];
+    const files = listScenarioFiles(scenariosDir);
+    const wanted = (req.query as { scenario?: string }).scenario;
     const options = files.map((f) => {
-      const name = existsSync(join(scenariosDir, f)) ? yamlName(readFileSync(join(scenariosDir, f), 'utf8')) : undefined;
-      return `<option value="${esc(f)}">${esc(name ? `${name} · ${f}` : f)}</option>`;
+      const name = yamlName(readFileSync(join(scenariosDir, f), 'utf8'));
+      return `<option value="${esc(f)}"${f === wanted ? ' selected' : ''}>${esc(name ? `${name} · ${f}` : f)}</option>`;
     }).join('');
     const previews: Record<string, { name: string; persona: string; kind: string; goal: string; success: string[]; policies: string[] }> = {};
     for (const f of files) {
@@ -250,126 +358,104 @@ export async function registerDashboard(app: FastifyInstance, opts: DashboardOpt
       view(req, {
         title: 'Call my agent',
         nav: 'call',
-        body: `
-          <p class="kicker">Outbound lab</p>
-          <h1>Call my agent</h1>
-          <p class="lede">Place a single scenario against the mock or a demo target. Hosted telephony still needs a funded Twilio account on this instance.</p>
-          <div class="two align-start cma-grid">
-            <div class="cma-col">
-              <section class="panel">
-                <div class="panel-hd"><h2>New call</h2></div>
-                <form class="stack-form" method="post" action="/dashboard/call-my-agent">
-                  <label>Scenario <select name="scenario" id="cma-scenario">${options}</select></label>
-                  <label>Target
-                    <select name="target">
-                      <option value="mock">mock (honest Harbour Leaf)</option>
-                      <option value="mock:buggy-refund">mock:buggy-refund</option>
-                      <option value="demo">demo WebSocket agent</option>
-                    </select>
-                  </label>
-                  <label>Judge
-                    <select name="judge">
-                      <option value="mock">mock</option>
-                      <option value="auto">auto (Ollama if present)</option>
-                    </select>
-                  </label>
-                  <button class="pill primary cma-submit" type="submit">Call my agent</button>
-                </form>
-              </section>
-              <section class="panel" id="cma-preview">
-                <div class="panel-hd"><h2>Scenario preview</h2><span class="kicker" id="cma-preview-kicker"></span></div>
-                <div class="panel-bd cma-preview" id="cma-preview-body">
-                  <p class="lede">Pick a scenario to see the persona and success checks.</p>
-                </div>
-              </section>
-            </div>
-            <div class="cma-col">
-              <section class="panel">
-                <div class="panel-hd"><h2>How this works</h2></div>
-                <div class="panel-bd cma-help">
-                  <p>The lab dials the target, transcribes both sides, and scores the call against the scenario’s success and policy checks.</p>
-                  <ul>
-                    <li><strong>mock</strong> is the honest Harbour Leaf fixture — no API keys, $0.</li>
-                    <li><strong>mock:buggy-refund</strong> fails refund policy on purpose, for a known-red report.</li>
-                    <li><strong>demo</strong> talks to a local WebSocket agent if one is running.</li>
-                  </ul>
-                  <p>Each call is written under <code>runs/</code> and appears in History.</p>
-                </div>
-              </section>
-              ${recent ? `<section class="panel">
-                <div class="panel-hd"><h2>Recent runs</h2><a class="kicker" href="/dashboard/runs">View all</a></div>
-                <table class="grid compact"><thead><tr><th>Run</th><th>Pass rate</th><th>When</th></tr></thead><tbody>${recent}</tbody></table>
-              </section>` : ''}
-            </div>
-          </div>
-          <script type="application/json" id="cma-previews">${JSON.stringify(previews).replace(/</g, '\\u003c')}</script>
-          <script>
-            (function () {
-              const data = JSON.parse(document.getElementById('cma-previews').textContent || '{}');
-              const select = document.getElementById('cma-scenario');
-              const body = document.getElementById('cma-preview-body');
-              const kicker = document.getElementById('cma-preview-kicker');
-              const esc = (s) => String(s || '').replace(/[&<>"']/g, (c) => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-              const render = () => {
-                const p = data[select && select.value];
-                if (!p) { body.innerHTML = '<p class="lede">No preview for this file.</p>'; if (kicker) kicker.textContent = ''; return; }
-                if (kicker) kicker.textContent = p.kind || '';
-                const goals = (p.success || []).map((g) => '<li>' + esc(g) + '</li>').join('') || '<li>No success checks listed.</li>';
-                const policies = (p.policies || []).map((g) => '<li>' + esc(g) + '</li>').join('');
-                body.innerHTML = '<p class="cma-preview-meta"><span class="meta-k">Persona</span> ' + esc(p.persona) + '</p>'
-                  + '<p class="cma-preview-goal">' + esc(p.goal) + '</p>'
-                  + '<p class="label">Success</p><ul class="cma-checks">' + goals + '</ul>'
-                  + (policies ? '<p class="label">Policies</p><ul class="cma-checks">' + policies + '</ul>' : '');
-              };
-              if (select) { select.addEventListener('change', render); render(); }
-            })();
-          </script>`,
+        body: renderCallMyAgent({
+          scenarioOptions: options,
+          readiness: await getReadiness(),
+          mock,
+          env: process.env,
+          recentRows: recent,
+          previews: JSON.stringify(previews).replace(/</g, '\\u003c'),
+          busy: calls.busy,
+          previewScript: PREVIEW_SCRIPT,
+        }),
       }),
     );
   });
 
   app.post('/dashboard/call-my-agent', async (req, reply) => {
-    const body = req.body as { scenario?: string; target?: string; judge?: string };
-    const { runSuite } = await import('../run/suite.js');
-    const files = existsSync(scenariosDir)
-      ? readdirSync(scenariosDir).filter((f) => f.endsWith('.yaml') || f.endsWith('.yml')).sort()
-      : [];
-    const chosen = body.scenario && !body.scenario.includes('..') && !body.scenario.includes('/')
-      ? body.scenario
-      : files[0];
-    if (!chosen) {
-      reply.code(400).type('text/html').send(view(req, {
-        title: 'Call failed',
-        nav: 'call',
-        body: `<p class="kicker">Outbound lab</p>
-          <h1>Call failed</h1>
-          <p class="lede">Nothing was placed because this instance has no scenario files.</p>
-          <p class="auth-error" role="alert">No scenario to run.</p>
-          <p class="auth-foot"><a href="/dashboard/call-my-agent">Back to Call my agent</a></p>`,
-      }));
+    const body = (req.body ?? {}) as Record<string, string | string[]>;
+    if (!body.scenario) {
+      const first = listScenarioFiles(scenariosDir)[0];
+      if (!first) return callFailed(req, reply, 400, 'This instance has no scenario files.');
+      body.scenario = first;
+    }
+    const planned = await planFromBody(body, 'single');
+    if (!planned.ok) return callFailed(req, reply, 400, planned.error);
+    const { plan } = planned;
+    if (plan.instant) {
+      const done = await calls.runToEnd(plan);
+      if (!done.ok) return callFailed(req, reply, done.error.startsWith('A call is already') ? 409 : 400, done.error);
+      reply.redirect(done.href ?? '/dashboard/runs');
       return;
     }
-    const file = join(scenariosDir, chosen);
-    try {
-    const result = await runSuite({
-      suitePath: file,
-      target: body.target ?? 'mock',
-      judge: (body.judge as 'mock' | 'auto') ?? 'mock',
-      runsDir,
-    });
-    const suiteId = result.outDir.split(/[/\\]/).pop()!;
-    reply.redirect(`/dashboard/runs/${encodeURIComponent(suiteId)}`);
-    } catch (err) {
-      reply.code(400).type('text/html').send(view(req, {
-        title: 'Call failed',
-        nav: 'call',
-        body: `<p class="kicker">Outbound lab</p>
-          <h1>Call failed</h1>
-          <p class="lede">The call did not start. Fix the scenario or target and try again.</p>
-          <p class="auth-error" role="alert">${esc(err)}</p>
-          <p class="auth-foot"><a href="/dashboard/call-my-agent">Back to Call my agent</a></p>`,
-      }));
+    const started = calls.startBackground(plan);
+    if (!started.ok) return callFailed(req, reply, 409, started.error);
+    reply.redirect('/dashboard/live');
+  });
+
+  app.get('/dashboard/run-suite', async (req, reply) => {
+    const files = listScenarioFiles(scenariosDir).map((file) => ({ file, name: yamlName(readFileSync(join(scenariosDir, file), 'utf8')) }));
+    reply.type('text/html').send(
+      view(req, {
+        title: 'Run suite',
+        nav: 'suite',
+        body: renderRunSuite({ files, readiness: await getReadiness(), mock, env: process.env, busy: calls.busy }),
+      }),
+    );
+  });
+
+  app.post('/dashboard/run-suite', async (req, reply) => {
+    const body = (req.body ?? {}) as Record<string, string | string[]>;
+    const planned = await planFromBody(body, 'suite');
+    if (!planned.ok) return callFailed(req, reply, 400, planned.error, '/dashboard/run-suite');
+    const { plan } = planned;
+    if (plan.needsConfirm && Number(one(body.confirm_calls)) !== plan.totalCalls) {
+      reply.type('text/html').send(view(req, { title: 'Confirm calls', nav: 'suite', body: renderConfirm(plan, body) }));
+      return;
     }
+    const started = calls.startBackground(plan);
+    if (!started.ok) return callFailed(req, reply, 409, started.error, '/dashboard/run-suite');
+    reply.redirect('/dashboard/live');
+  });
+
+  app.get('/dashboard/setup', async (req, reply) => {
+    const probes = await getProbes();
+    reply.type('text/html').send(
+      view(req, {
+        title: 'Setup',
+        nav: 'setup',
+        body: renderSetup({
+          readiness: evaluateReadiness(process.env, probes),
+          tooling: evaluateTooling(probes),
+          mock,
+          cwd: process.cwd(),
+          runsDir,
+          scenariosDir,
+          authOn: Boolean((req as FastifyRequest & { user?: unknown }).user),
+        }),
+      }),
+    );
+  });
+
+  if (!authEnabled()) {
+    // Sign-in is off, so the server is loopback-only (see assertAuthBind). Without
+    // these, `eunlor run --upload` and the Settings link would 404 on a local install.
+    app.get('/dashboard/settings', async (_req, reply) => reply.redirect('/dashboard/setup'));
+    app.post('/api/runs', async (req, reply) => {
+      const body = req.body as { id?: string; summary?: unknown; scenarios?: unknown } | undefined;
+      if (!body || typeof body !== 'object' || !body.summary || !Array.isArray(body.scenarios)) {
+        return reply.code(400).send({ error: 'Expected a suite report JSON body' });
+      }
+      const id = String(body.id ?? '').trim() || `upload-${new Date().toISOString().replace(/[:.]/g, '-')}`;
+      const safe = id.replace(/[^a-zA-Z0-9._-]/g, '_');
+      mkdirSync(join(runsDir, safe), { recursive: true });
+      writeFileSync(join(runsDir, safe, 'report.json'), JSON.stringify(body, null, 2));
+      return reply.send({ ok: true, id: safe, path: `runs/${safe}/report.json` });
+    });
+  }
+
+  app.get('/api/calls/state', async (_req, reply) => {
+    reply.send(calls.snapshot());
   });
 
   app.get('/api/live/state', async (_req, reply) => {
@@ -405,3 +491,26 @@ function resolveMedia(runsDir: string, callId: string, file: string): string | u
 }
 
 
+
+
+const PREVIEW_SCRIPT = `<script>
+(function () {
+  const data = JSON.parse(document.getElementById('cma-previews').textContent || '{}');
+  const select = document.getElementById('cma-scenario');
+  const body = document.getElementById('cma-preview-body');
+  const kicker = document.getElementById('cma-preview-kicker');
+  const esc = (s) => String(s || '').replace(/[&<>"']/g, (c) => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+  const render = () => {
+    const p = data[select && select.value];
+    if (!p) { body.innerHTML = '<p class="lede">No preview for this file.</p>'; if (kicker) kicker.textContent = ''; return; }
+    if (kicker) kicker.textContent = p.kind || '';
+    const goals = (p.success || []).map((g) => '<li>' + esc(g) + '</li>').join('') || '<li>No success checks listed.</li>';
+    const policies = (p.policies || []).map((g) => '<li>' + esc(g) + '</li>').join('');
+    body.innerHTML = '<p class="cma-preview-meta"><span class="meta-k">Persona</span> ' + esc(p.persona) + '</p>'
+      + '<p class="cma-preview-goal">' + esc(p.goal) + '</p>'
+      + '<p class="label">Success</p><ul class="cma-checks">' + goals + '</ul>'
+      + (policies ? '<p class="label">Policies</p><ul class="cma-checks">' + policies + '</ul>' : '');
+  };
+  if (select) { select.addEventListener('change', render); render(); }
+})();
+</script>`;

@@ -114,7 +114,7 @@ export function detectLiveKitNodeIp(): string | undefined {
   return undefined;
 }
 
-function existingBinary(): string | undefined {
+export function existingBinary(): string | undefined {
   return findExecutable([
     process.env.EUNLOR_LIVEKIT_BIN,
     repoPath('tools', 'bin', 'livekit-server'),

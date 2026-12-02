@@ -18,6 +18,13 @@ export function statusBadge(r: { passRate: number | null; failed: number; status
   return `<span class="badge pass">clean</span>`;
 }
 
+export function originBadge(origin: 'demo' | 'mock' | 'demo-agent' | undefined): string {
+  if (origin === 'demo') return ' <span class="badge setup" title="Sample data from eunlor seed-demo, not a real call">demo data</span>';
+  if (origin === 'mock') return ' <span class="badge setup" title="Run against the in-process mock agent">mock</span>';
+  if (origin === 'demo-agent') return ' <span class="badge setup" title="Run against the local Harbour Leaf demo agent">demo agent</span>';
+  return '';
+}
+
 export function loadBaseline(cwd = process.cwd()): Baseline | undefined {
   const path = join(cwd, 'baselines', 'mock-suite.json');
   if (!existsSync(path)) return undefined;
@@ -332,7 +339,7 @@ export function renderRunsList(runs: RunListItem[]): string {
     .map(
       (r) => `<tr>
           ${td('Run', `<a href="${esc(r.href)}">${esc(r.title)}</a>`)}
-          ${td('Kind', esc(r.kind))}
+          ${td('Kind', `${esc(r.kind)}${originBadge(r.origin)}`)}
           ${td('Pass rate', esc(fmtRate(r.passRate)))}
           ${td('Calls', String(r.calls))}
           ${td('Status', statusBadge(r))}
@@ -349,7 +356,7 @@ export function renderRunsList(runs: RunListItem[]): string {
             ${
               runs.length
                 ? `<table class="grid"><thead><tr><th>Run</th><th>Kind</th><th>Pass rate</th><th>Calls</th><th>Status</th><th>Generated</th></tr></thead><tbody>${rows}</tbody></table>`
-                : `<div class="empty"><p>No runs yet.</p><p>Start with <code>eunlor seed-demo</code> to populate history, run a suite, or <a href="/dashboard/call-my-agent">Call my agent</a>.</p></div>`
+                : `<div class="empty"><p>No runs yet.</p><p><a href="/dashboard/call-my-agent">Call my agent</a> or <a href="/dashboard/run-suite">run a suite</a> to create one. Sample data is optional: <code>eunlor seed-demo</code>.</p></div>`
             }
           </section>`;
 }
@@ -395,18 +402,19 @@ export function renderOverview(opts: { runs: RunListItem[]; scenarioCount: numbe
     .slice(0, 8)
     .map(
       (r) => `<tr>
-        ${td('Run', `<a href="${esc(r.href)}">${esc(r.title)}</a>`)}
+        ${td('Run', `<a href="${esc(r.href)}">${esc(r.title)}</a>${originBadge(r.origin)}`)}
         ${td('Pass rate', esc(fmtRate(r.passRate)))}
         ${td('Status', statusBadge(r))}
         ${td('When', esc(fmtBerlin(r.generatedAt) || 'Unknown date'))}
       </tr>`,
     )
     .join('');
-  const hasRuns = runs.length > 0;
+  const hasRuns = runs.some((r) => r.origin !== 'demo');
+  const hasRealRuns = runs.some((r) => !r.origin);
   const checks = [
     { done: scenarioCount > 0, text: 'Add or edit a scenario', href: '/dashboard/scenarios', hint: scenarioCount ? plural(scenarioCount, 'scenario') + ' on disk' : 'Open the editor' },
-    { done: hasRuns, text: 'Run the first suite or seed a demo', href: '/dashboard/call-my-agent', hint: hasRuns ? 'Recent runs are below' : 'eunlor seed-demo or Call my agent' },
-    { done: hasRuns, text: 'Connect a target and place a call', href: '/dashboard/call-my-agent', hint: 'Mock Harbour Leaf works with no keys' },
+    { done: hasRuns, text: 'Run the first suite', href: '/dashboard/run-suite', hint: hasRuns ? 'Recent runs are below' : 'Pick scenarios and a target' },
+    { done: hasRealRuns, text: 'Connect a target and place a call', href: '/dashboard/call-my-agent', hint: 'Phone, VAPI, LiveKit or WebSocket; mock needs no keys' },
     { done: authOn && (opts.tokenCount ?? 0) > 0, text: 'Add API tokens for CI', href: '/dashboard/settings', hint: authOn ? ((opts.tokenCount ?? 0) > 0 ? `${opts.tokenCount} token${opts.tokenCount === 1 ? '' : 's'} in Settings` : 'Create a token in Settings for CI uploads') : 'Optional on loopback; required when you bind a public address' },
   ];
   const items = checks
@@ -451,7 +459,7 @@ export function renderOverview(opts: { runs: RunListItem[]; scenarioCount: numbe
               ${
                 recent
                   ? `<table class="grid compact"><thead><tr><th>Run</th><th>Pass rate</th><th>Status</th><th>When</th></tr></thead><tbody>${recent}</tbody></table>`
-                  : `<div class="empty"><p>No runs yet.</p><p>Start with <code>eunlor seed-demo</code> or Call my agent.</p></div>`
+                  : `<div class="empty"><p>No runs yet.</p><p>Start with <a href="/dashboard/call-my-agent">Call my agent</a>. Sample data is optional: <code>eunlor seed-demo</code>.</p></div>`
               }
             </section>
             <section class="panel">

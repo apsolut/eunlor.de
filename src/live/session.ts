@@ -44,6 +44,8 @@ export interface LiveState {
   judge?: LiveJudgePreview;
   goals: LiveGoal[];
   lines: LiveLine[];
+  /** A message about the call that is starting or has failed to start. */
+  notice?: { kind: 'info' | 'error'; text: string };
 }
 
 export interface LiveStartMeta {
@@ -99,6 +101,13 @@ export class LiveHub {
   private callerEndedAt?: number;
   /** True after a caller final until we record TTFW for the next bot turn (partial or final). */
   private ttfwArmed = false;
+
+  /** Show (or clear) a banner on the live page, e.g. "Dialling…" or why a call could not start. */
+  notify(notice?: { kind: 'info' | 'error'; text: string }): void {
+    if (notice) this.state.notice = notice;
+    else delete this.state.notice;
+    this.publish('live');
+  }
 
   snapshot(): LiveState {
     return structuredClone(this.state);

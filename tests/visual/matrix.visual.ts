@@ -144,6 +144,12 @@ describe('visual regression', () => {
     await Promise.all([page.waitForNavigation({ timeout: 60_000 }), page.click('button[type=submit]')]);
     await capture(page, 'cma-result', { maskClock: true });
 
+    await page.goto(`${base}/dashboard/run-suite`, { waitUntil: 'domcontentloaded' });
+    await capture(page, 'run-suite');
+
+    await page.goto(`${base}/dashboard/setup`, { waitUntil: 'domcontentloaded' });
+    await capture(page, 'setup');
+
     await page.goto(`${base}/dashboard/scenarios`, { waitUntil: 'domcontentloaded' });
     await capture(page, 'scenarios-populated');
 
@@ -176,6 +182,14 @@ describe('visual regression', () => {
     await capture(page, 'cma-error');
   } finally {
     await noScenario.close();
+  }
+
+  const mockMode = await startFixtureWorld({ mock: true });
+  try {
+    await page.goto(`${mockMode.server.url}/dashboard/call-my-agent`, { waitUntil: 'domcontentloaded' });
+    await capture(page, 'cma-mock-mode');
+  } finally {
+    await mockMode.close();
   }
 
   const auth = await startFixtureWorld({ auth: true, empty: true });

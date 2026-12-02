@@ -21,6 +21,7 @@ import type { TranscriptLine } from './outcome.js';
 import { runScenario, type CallExecution, type ScenarioResult } from './scenario-runner.js';
 import { converse, scoreCall } from './audio-call.js';
 import type { SuiteRunOptions, SuiteRunResult } from './suite.js';
+import { observeCall } from './live-observer.js';
 import { spawnLiveKitAgent, spawnLiveKitServer, stopChild } from './livekit-target.js';
 import type { ScenarioSpecFile } from '../scenario/types.js';
 import type { JudgeProvider } from '../judge/types.js';
@@ -58,16 +59,23 @@ export async function runLiveKitSuite(opts: LiveKitSuiteOptions): Promise<SuiteR
     for (const scenario of scenarios) {
       const result = await runScenario(
         { id: scenario.id, name: scenario.name, runs: scenario.runs },
-        async ({ runIndex }) =>
-          executeLiveKitScenario(scenario, {
-            config,
-            judge,
-            runIndex,
-            spawnAgent,
-            brain,
-            sleep: opts.sleep,
-          }),
-        { runs: opts.runs ?? scenario.runs ?? 1, sleep: opts.sleep ?? (async () => undefined) },
+        async ({ runIndex, callId }) =>
+          observeCall(
+            opts.live,
+            { callId, scenario: scenario.name, persona: scenario.persona.name, target: 'LiveKit (local dev server)', success: scenario.success },
+            (onLine) =>
+              executeLiveKitScenario(scenario, {
+                config,
+                judge,
+                runIndex,
+                spawnAgent,
+                brain,
+                sleep: opts.sleep,
+                onLine,
+                signal: opts.signal,
+              }),
+          ),
+        { runs: opts.runs ?? scenario.runs ?? 1, exactRuns: opts.exactRuns, sleep: opts.sleep ?? (async () => undefined) },
       );
       results.push(result);
     }
@@ -76,6 +84,7 @@ export async function runLiveKitSuite(opts: LiveKitSuiteOptions): Promise<SuiteR
   }
 
   const report = buildSuiteReport(results, undefined, {
+    origin: 'live',
     label: opts.label ?? 'LiveKit WebRTC',
     target: opts.targetName ?? 'Harbour Leaf (LiveKit)',
   });
@@ -101,8 +110,11 @@ async function executeLiveKitScenario(
     spawnAgent: boolean;
     brain: 'rule' | 'ollama';
     sleep?: (ms: number) => Promise<void>;
+    onLine?: (line: TranscriptLine) => void;
+    signal?: AbortSignal;
   },
 ): Promise<CallExecution> {
+  if (ctx.signal?.aborted) throw new Error('Stopped from the dashboard before the call started.');
   const room = ctx.config.room?.trim() || `eunlor-${scenario.id}-${ctx.runIndex}-${Date.now().toString(36)}`;
   const tts = new KokoroTtsProvider({ voice: scenario.persona.voice ?? 'af_heart' });
   const adapter = new LiveKitAdapter({
@@ -134,6 +146,8 @@ async function executeLiveKitScenario(
       tts,
       sleep: ctx.sleep,
       whisperPrompt: 'Harbour Leaf. Booking. Confirmation BOOK.',
+      outOfTime: () => Boolean(ctx.signal?.aborted),
+      onLine: ctx.onLine,
     });
     transcript.push(...result.transcript);
     ttfwMs = result.ttfwMs;

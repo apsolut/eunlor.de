@@ -10,6 +10,9 @@ import type { ScenarioResult } from '../../src/run/scenario-runner.js';
 import type { CallOutcome } from '../../src/run/outcome.js';
 import { seedDemo } from '../../src/cli/seed-demo.js';
 
+/** The dashboard readiness view must not depend on what is installed on the machine running the tests. */
+export const NO_LOCAL_TOOLS = { kokoro: false, whisper: false, ollama: false, chrome: false, livekitServer: false, livekitAgent: false };
+
 /** Frozen Europe/Berlin wall time for deterministic dashboard fixtures. */
 export const FIXTURE_NOW = Date.parse('2026-11-10T03:00:00+01:00');
 
@@ -85,7 +88,7 @@ export interface FixtureWorld {
   close: () => Promise<void>;
 }
 
-export async function startFixtureWorld(opts?: { auth?: boolean; empty?: boolean; noScenarios?: boolean }): Promise<FixtureWorld> {
+export async function startFixtureWorld(opts?: { auth?: boolean; empty?: boolean; noScenarios?: boolean; mock?: boolean }): Promise<FixtureWorld> {
   const root = join(tmpdir(), `eunlor-e2e-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`);
   const runsDir = join(root, 'runs');
   const scenariosDir = join(root, 'scenarios');
@@ -225,6 +228,8 @@ export async function startFixtureWorld(opts?: { auth?: boolean; empty?: boolean
     scenariosDir,
     sttProvider: providers.stt,
     publicBaseUrl: undefined,
+    mock: opts?.mock,
+    probes: NO_LOCAL_TOOLS,
   });
 
   return {

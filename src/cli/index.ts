@@ -173,20 +173,27 @@ program
 
 program
   .command('serve')
-  .description('Start the Media Streams + transcript server only')
-  .option('--mock', 'Use mock STT', false)
+  .description('Start the dashboard and Media Streams server. Without --mock it can call real agents.')
+  .option('--mock', 'Mock mode: no real calls, mock STT (try the dashboard in a minute)', false)
   .option('--port <port>', 'Server port', process.env.PORT ?? '8080')
   .option('--host <host>', 'Bind host', process.env.HOST ?? '0.0.0.0')
   .action(async (opts: { mock: boolean; port: string; host: string }) => {
     const mock = Boolean(opts.mock) || process.env.EUNLOR_MOCK === '1';
+    // Live mode uses whisper.cpp when it is installed, so phone calls from the dashboard are transcribed.
+    const { whisperCppAvailable, WhisperCppSttProvider } = await import('../stt/whisper-cpp.js');
     const providers = mock ? createMockProviders() : createProvidersFromEnv();
+    const sttProvider = !mock && whisperCppAvailable()
+      ? new WhisperCppSttProvider({ endpointMs: 900, minUtteranceMs: 400 })
+      : providers.stt;
     const { resolvePublicBaseUrl, listenErrorMessage } = await import('../auth/policy.js');
     let server;
     try {
       server = await startServer({
         host: opts.host,
         port: Number(opts.port),
-        sttProvider: providers.stt,
+        sttProvider,
+        mock,
+        silenceMs: mock ? undefined : 30_000,
         publicBaseUrl: resolvePublicBaseUrl(process.env),
       });
     } catch (err) {
@@ -194,7 +201,16 @@ program
       process.exitCode = 1;
       return;
     }
-    console.log(`[eunlor] serving ${server.url} (stt=${providers.stt.name})`);
+    console.log(`[eunlor] serving ${server.url} (stt=${sttProvider.name}, mode=${mock ? 'mock' : 'live'})`);
+    if (mock) {
+      console.log('[eunlor] mock mode: real agents are off. Restart without --mock to call a real agent.');
+    } else {
+      const { detectProbes, evaluateReadiness } = await import('../run/readiness.js');
+      for (const t of evaluateReadiness(process.env, await detectProbes())) {
+        console.log(`[eunlor] target ${t.ready ? 'ready  ' : 'not ready'}  ${t.label}${t.ready ? '' : ` — ${t.missing[0]}`}`);
+      }
+      console.log(`[eunlor] open ${server.url}/dashboard/setup to see what is missing`);
+    }
     await new Promise(() => {
       /* until signal */
     });
@@ -255,23 +271,19 @@ program
       process.exitCode = 1;
     }
     if (opts.upload) {
+      // A local server with sign-in off accepts uploads without a token; a signed-in one answers 401.
       const token = opts.token ?? process.env.EUNLOR_API_TOKEN;
-      if (!token) {
-        console.error('[eunlor] --upload requires --token or EUNLOR_API_TOKEN');
-        process.exitCode = 1;
-        return;
-      }
       const url = `${(opts.apiUrl ?? 'http://127.0.0.1:8080').replace(/\/$/, '')}/api/runs`;
       const { readFileSync } = await import('node:fs');
       const { join } = await import('node:path');
       const report = JSON.parse(readFileSync(join(result.outDir, 'report.json'), 'utf8'));
       const res = await fetch(url, {
         method: 'POST',
-        headers: { 'content-type': 'application/json', authorization: `Bearer ${token}` },
+        headers: { 'content-type': 'application/json', ...(token ? { authorization: `Bearer ${token}` } : {}) },
         body: JSON.stringify({ ...report, id: result.outDir.split(/[\\\/]/).pop() }),
       });
       if (!res.ok) {
-        console.error(`[eunlor] upload failed ${res.status} ${await res.text()}`);
+        console.error(`[eunlor] upload failed ${res.status} ${await res.text()}${res.status === 401 ? ' (this server needs --token or EUNLOR_API_TOKEN)' : ''}`);
         process.exitCode = 1;
         return;
       }

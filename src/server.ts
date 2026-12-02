@@ -14,6 +14,7 @@ import { registerTwilioVerification } from './auth/routes.js';
 import type { AuthRuntime } from './auth/instance.js';
 import { LiveHub } from './live/session.js';
 import { attachInboundBot, type InboundBot } from './telephony/inbound-bot.js';
+import { CallController } from './dashboard/calls.js';
 
 export interface ServerOptions {
   host?: string;
@@ -31,6 +32,10 @@ export interface ServerOptions {
    * Pass `false` to skip. Existing run ids are left untouched.
    */
   localSeedDir?: string | false;
+  /** Dashboard shows the mock-mode banner and greys out real targets. */
+  mock?: boolean;
+  /** Fixed tool detection for the dashboard readiness view (tests). Default: detect on this machine. */
+  probes?: import('./run/readiness.js').Probes;
 }
 
 
@@ -93,9 +98,12 @@ export async function startServer(opts: ServerOptions): Promise<EunlorServer> {
     await registerAuth(app, runtime, { publicBaseUrl: publicBase, bindHost: host, runsDir });
   }
   const liveHub = new LiveHub();
-  await registerDashboard(app, { runsDir, scenariosDir, liveHub, authRuntime: runtime });
+  let handle: EunlorServer | undefined;
+  const calls = new CallController({ runsDir, scenariosDir, liveHub, getServer: () => handle });
+  await registerDashboard(app, { runsDir, scenariosDir, liveHub, authRuntime: runtime, calls, mock: opts.mock, probes: opts.probes });
 
   app.post('/api/live/stop', async (_req, _reply) => {
+    calls.cancel();
     await mediaHandler.stopAll();
     const current = liveHub.snapshot();
     if (current.status === 'live' || current.status === 'disconnected') {
@@ -239,7 +247,7 @@ export async function startServer(opts: ServerOptions): Promise<EunlorServer> {
   console.log(`[server] listening on ${url} (stt=${opts.sttProvider.name})`);
   console.log(`[server] dashboard ${url}/dashboard`);
 
-  return {
+  handle = {
     url,
     port: boundPort,
     host,
@@ -257,6 +265,7 @@ export async function startServer(opts: ServerOptions): Promise<EunlorServer> {
     endLive: (opts) => liveHub.end(opts),
     startLive: (meta) => liveHub.start(meta),
   };
+  return handle;
 }
 
 

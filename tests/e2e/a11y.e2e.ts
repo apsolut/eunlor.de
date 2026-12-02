@@ -18,6 +18,8 @@ describe('axe and mobile targets', () => {
           ['live', `${base}/dashboard/live`],
           ['scenarios', `${base}/dashboard/scenarios`],
           ['cma', `${base}/dashboard/call-my-agent`],
+          ['run-suite', `${base}/dashboard/run-suite`],
+          ['setup', `${base}/dashboard/setup`],
         ] as const;
         for (const [label, url] of pages) {
           await page.goto(url, { waitUntil: 'domcontentloaded' });

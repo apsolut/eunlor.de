@@ -93,12 +93,19 @@
     </section>`;
   }
 
+  function noticeHtml() {
+    const n = state.notice;
+    if (!n || !n.text) return '';
+    return `<p class="${n.kind === 'error' ? 'auth-error' : 'lede'} live-notice" role="${n.kind === 'error' ? 'alert' : 'status'}">${escapeHtml(n.text)}</p>`;
+  }
+
   function idleView() {
     const idleKpi = (label, hint) => `<article class="kpi"><p class="label">${label}</p><p class="value">—</p><p class="hint">${hint}</p></article>`;
     return `
       <p class="kicker">Live console</p>
       <h1>Live call</h1>
       <p class="lede">Watch a call as it happens: turns, latency, and a judge preview when it ends.</p>
+      ${noticeHtml()}
       <div class="kpi-row live-kpis is-idle">
         ${idleKpi('Agent TTFW', 'Last turn')}
         ${idleKpi('p50 TTFW', 'This call so far')}
@@ -159,6 +166,7 @@
           </div>
         </div>
       </div>
+      ${noticeHtml()}
       <div class="kpi-row live-kpis">
         <article class="kpi"><p class="label">Agent TTFW</p><p class="value" id="m-ttfw">${fmtMs(state.lastTtfwMs)}</p><p class="hint">Last turn</p></article>
         <article class="kpi"><p class="label">p50 TTFW</p><p class="value" id="m-p50">${fmtMs(state.p50TtfwMs)}</p><p class="hint">${st === 'live' ? 'This call so far' : 'This call'}</p></article>
